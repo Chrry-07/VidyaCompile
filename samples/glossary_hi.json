@@ -1,0 +1,72 @@
+[
+  {
+    "term_en": "Inertia",
+    "meaning_hi": "किसी वस्तु की वह प्रवृत्ति जिससे वह अपनी rest या uniform motion की अवस्था को खुद से नहीं बदलती।",
+    "phonetic_en": "in-ER-shuh",
+    "phonetic_hi": "इनर्शिया",
+    "audio_path": "audio/glossary_inertia.mp3"
+  },
+  {
+    "term_en": "Force",
+    "meaning_hi": "वह push या pull जो किसी वस्तु की गति या दिशा को बदलने की कोशिश करता है।",
+    "phonetic_en": "fawrs",
+    "phonetic_hi": "फ़ोर्स",
+    "audio_path": "audio/glossary_force.mp3"
+  },
+  {
+    "term_en": "Net Force",
+    "meaning_hi": "किसी वस्तु पर लग रहे सभी forces का vector sum (कुल प्रभावी बल)।",
+    "phonetic_en": "net fawrs",
+    "phonetic_hi": "नेट फ़ोर्स",
+    "audio_path": "audio/glossary_net_force.mp3"
+  },
+  {
+    "term_en": "Momentum",
+    "meaning_hi": "किसी चलती हुई वस्तु के mass और velocity का गुणनफल (p = m × v)।",
+    "phonetic_en": "moh-MEN-tuhm",
+    "phonetic_hi": "मोमेंटम",
+    "audio_path": "audio/glossary_momentum.mp3"
+  },
+  {
+    "term_en": "Acceleration",
+    "meaning_hi": "समय के साथ velocity में होने वाले बदलाव की दर।",
+    "phonetic_en": "ak-sel-uh-RAY-shuhn",
+    "phonetic_hi": "एक्सेलरेशन",
+    "audio_path": "audio/glossary_acceleration.mp3"
+  },
+  {
+    "term_en": "Impulse",
+    "meaning_hi": "कम समय के लिए लगा बड़ा force, जो momentum में कुल बदलाव (F × Δt) के बराबर होता है।",
+    "phonetic_en": "IM-puhls",
+    "phonetic_hi": "इम्पल्स",
+    "audio_path": "audio/glossary_impulse.mp3"
+  },
+  {
+    "term_en": "Friction",
+    "meaning_hi": "दो सतहों के बीच लगने वाला वह force जो उनकी relative motion का विरोध करता है।",
+    "phonetic_en": "FRIK-shuhn",
+    "phonetic_hi": "फ़्रिक्शन",
+    "audio_path": "audio/glossary_friction.mp3"
+  },
+  {
+    "term_en": "Normal Reaction",
+    "meaning_hi": "किसी सतह द्वारा वस्तु पर ठीक 90° (लंबवत) ऊपर की ओर लगाया जाने वाला संपर्क force।",
+    "phonetic_en": "NAWR-muhl ree-AK-shuhn",
+    "phonetic_hi": "नॉर्मल रिएक्शन",
+    "audio_path": "audio/glossary_normal_reaction.mp3"
+  },
+  {
+    "term_en": "Tension",
+    "meaning_hi": "किसी खिंची हुई रस्सी या धागे के अंदर लगने वाला खिंचाव (pulling force)।",
+    "phonetic_en": "TEN-shuhn",
+    "phonetic_hi": "टेंशन",
+    "audio_path": "audio/glossary_tension.mp3"
+  },
+  {
+    "term_en": "Equilibrium",
+    "meaning_hi": "वह अवस्था जब वस्तु पर लगने वाला कुल Net Force शून्य (0) हो।",
+    "phonetic_en": "ee-kwuh-LIB-ree-uhm",
+    "phonetic_hi": "इक्विलिब्रियम",
+    "audio_path": "audio/glossary_equilibrium.mp3"
+  }
+]

@@ -1,0 +1,22 @@
+# Python virtual environments & cache
+venv/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Secrets & API keys
+.env
+.env.local
+
+# Temporary uploaded files (zero-retention runtime dirs)
+tmp/
+temp_uploads/
+*.tmp
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

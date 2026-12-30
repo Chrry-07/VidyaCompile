@@ -1,0 +1,999 @@
+{
+  "$defs": {
+    "BundleManifest": {
+      "properties": {
+        "bundle_id": {
+          "title": "Bundle Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "default": "2.0.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "chapter_title": {
+          "title": "Chapter Title",
+          "type": "string"
+        },
+        "subject": {
+          "default": "Physics",
+          "title": "Subject",
+          "type": "string"
+        },
+        "language": {
+          "default": "hi",
+          "title": "Language",
+          "type": "string"
+        },
+        "created_at": {
+          "title": "Created At",
+          "type": "string"
+        },
+        "byoc_notice": {
+          "default": "Compiled via Bring-Your-Own-Content (BYOC). Contains original transformative explanations, parametric diagrams, and practice items; no raw copyrighted textbook pages.",
+          "title": "Byoc Notice",
+          "type": "string"
+        },
+        "source_attribution": {
+          "default": "Aligned with NCERT Class 11 Physics syllabus (user-supplied chapter)",
+          "title": "Source Attribution",
+          "type": "string"
+        },
+        "glossary": {
+          "items": {
+            "$ref": "#/$defs/GlossaryItem"
+          },
+          "title": "Glossary",
+          "type": "array"
+        }
+      },
+      "required": [
+        "bundle_id",
+        "chapter_title",
+        "created_at"
+      ],
+      "title": "BundleManifest",
+      "type": "object"
+    },
+    "ChapterSummary": {
+      "properties": {
+        "one_screen_points_hi": {
+          "items": {
+            "type": "string"
+          },
+          "title": "One Screen Points Hi",
+          "type": "array"
+        },
+        "formula_sheet": {
+          "items": {
+            "$ref": "#/$defs/FormulaItem"
+          },
+          "title": "Formula Sheet",
+          "type": "array"
+        }
+      },
+      "required": [
+        "one_screen_points_hi",
+        "formula_sheet"
+      ],
+      "title": "ChapterSummary",
+      "type": "object"
+    },
+    "DiagnosticQuestion": {
+      "properties": {
+        "question_id": {
+          "title": "Question Id",
+          "type": "string"
+        },
+        "prompt_hi": {
+          "title": "Prompt Hi",
+          "type": "string"
+        },
+        "options": {
+          "items": {
+            "$ref": "#/$defs/QuizOption"
+          },
+          "title": "Options",
+          "type": "array"
+        },
+        "sympy_expression": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sympy Expression"
+        },
+        "sympy_verified": {
+          "default": false,
+          "title": "Sympy Verified",
+          "type": "boolean"
+        },
+        "remediations": {
+          "additionalProperties": {
+            "$ref": "#/$defs/RemediationNode"
+          },
+          "title": "Remediations",
+          "type": "object"
+        }
+      },
+      "required": [
+        "question_id",
+        "prompt_hi",
+        "options"
+      ],
+      "title": "DiagnosticQuestion",
+      "type": "object"
+    },
+    "DiagramStep": {
+      "properties": {
+        "step_number": {
+          "title": "Step Number",
+          "type": "integer"
+        },
+        "highlight_element_id": {
+          "description": "SVG element id to highlight in player",
+          "title": "Highlight Element Id",
+          "type": "string"
+        },
+        "label_hi": {
+          "title": "Label Hi",
+          "type": "string"
+        },
+        "explanation_hi": {
+          "title": "Explanation Hi",
+          "type": "string"
+        },
+        "audio_path": {
+          "title": "Audio Path",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step_number",
+        "highlight_element_id",
+        "label_hi",
+        "explanation_hi",
+        "audio_path"
+      ],
+      "title": "DiagramStep",
+      "type": "object"
+    },
+    "DiagramWalkthrough": {
+      "properties": {
+        "diagram_id": {
+          "title": "Diagram Id",
+          "type": "string"
+        },
+        "template_type": {
+          "enum": [
+            "horizontal_block",
+            "inclined_plane",
+            "pulley",
+            "force_vectors"
+          ],
+          "title": "Template Type",
+          "type": "string"
+        },
+        "title_hi": {
+          "title": "Title Hi",
+          "type": "string"
+        },
+        "aria_description": {
+          "description": "Full text description for screen readers",
+          "title": "Aria Description",
+          "type": "string"
+        },
+        "svg_markup": {
+          "description": "Deterministic parametric SVG with ARIA title/desc",
+          "title": "Svg Markup",
+          "type": "string"
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/DiagramStep"
+          },
+          "title": "Steps",
+          "type": "array"
+        }
+      },
+      "required": [
+        "diagram_id",
+        "template_type",
+        "title_hi",
+        "aria_description",
+        "svg_markup",
+        "steps"
+      ],
+      "title": "DiagramWalkthrough",
+      "type": "object"
+    },
+    "DoubtEntry": {
+      "properties": {
+        "doubt_id": {
+          "title": "Doubt Id",
+          "type": "string"
+        },
+        "question_hi": {
+          "title": "Question Hi",
+          "type": "string"
+        },
+        "keywords": {
+          "description": "Hindi + English search keywords for offline Fuse.js search",
+          "items": {
+            "type": "string"
+          },
+          "title": "Keywords",
+          "type": "array"
+        },
+        "answer_hi": {
+          "title": "Answer Hi",
+          "type": "string"
+        },
+        "related_topic_id": {
+          "title": "Related Topic Id",
+          "type": "string"
+        },
+        "audio_path": {
+          "title": "Audio Path",
+          "type": "string"
+        }
+      },
+      "required": [
+        "doubt_id",
+        "question_hi",
+        "keywords",
+        "answer_hi",
+        "related_topic_id",
+        "audio_path"
+      ],
+      "title": "DoubtEntry",
+      "type": "object"
+    },
+    "DualModeExplanation": {
+      "properties": {
+        "simplified_hi": {
+          "description": "Conversational Hindi (~12-15 words/sentence) with locked English terms",
+          "title": "Simplified Hi",
+          "type": "string"
+        },
+        "exam_ready_hi": {
+          "description": "Board-exam structured Hindi-English explanation",
+          "title": "Exam Ready Hi",
+          "type": "string"
+        },
+        "simplified_audio_path": {
+          "title": "Simplified Audio Path",
+          "type": "string"
+        },
+        "simplified_caption_path": {
+          "title": "Simplified Caption Path",
+          "type": "string"
+        },
+        "exam_ready_audio_path": {
+          "title": "Exam Ready Audio Path",
+          "type": "string"
+        },
+        "exam_ready_caption_path": {
+          "title": "Exam Ready Caption Path",
+          "type": "string"
+        },
+        "locked_terms_used": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Locked Terms Used",
+          "type": "array"
+        }
+      },
+      "required": [
+        "simplified_hi",
+        "exam_ready_hi",
+        "simplified_audio_path",
+        "simplified_caption_path",
+        "exam_ready_audio_path",
+        "exam_ready_caption_path"
+      ],
+      "title": "DualModeExplanation",
+      "type": "object"
+    },
+    "EquationStep": {
+      "properties": {
+        "step_number": {
+          "title": "Step Number",
+          "type": "integer"
+        },
+        "expression_latex": {
+          "title": "Expression Latex",
+          "type": "string"
+        },
+        "explanation_hi": {
+          "title": "Explanation Hi",
+          "type": "string"
+        },
+        "audio_path": {
+          "title": "Audio Path",
+          "type": "string"
+        },
+        "caption_path": {
+          "title": "Caption Path",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step_number",
+        "expression_latex",
+        "explanation_hi",
+        "audio_path",
+        "caption_path"
+      ],
+      "title": "EquationStep",
+      "type": "object"
+    },
+    "EquationWalkthrough": {
+      "properties": {
+        "equation_id": {
+          "title": "Equation Id",
+          "type": "string"
+        },
+        "latex": {
+          "title": "Latex",
+          "type": "string"
+        },
+        "mathml": {
+          "title": "Mathml",
+          "type": "string"
+        },
+        "verbalized_hi": {
+          "description": "Plain spoken Hindi form so screen readers never read raw LaTeX",
+          "title": "Verbalized Hi",
+          "type": "string"
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/EquationStep"
+          },
+          "title": "Steps",
+          "type": "array"
+        }
+      },
+      "required": [
+        "equation_id",
+        "latex",
+        "mathml",
+        "verbalized_hi",
+        "steps"
+      ],
+      "title": "EquationWalkthrough",
+      "type": "object"
+    },
+    "Flashcard": {
+      "properties": {
+        "card_id": {
+          "title": "Card Id",
+          "type": "string"
+        },
+        "front_hi": {
+          "title": "Front Hi",
+          "type": "string"
+        },
+        "back_hi": {
+          "title": "Back Hi",
+          "type": "string"
+        },
+        "locked_terms": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Locked Terms",
+          "type": "array"
+        }
+      },
+      "required": [
+        "card_id",
+        "front_hi",
+        "back_hi"
+      ],
+      "title": "Flashcard",
+      "type": "object"
+    },
+    "FormulaItem": {
+      "properties": {
+        "name_en": {
+          "title": "Name En",
+          "type": "string"
+        },
+        "latex": {
+          "title": "Latex",
+          "type": "string"
+        },
+        "meaning_hi": {
+          "title": "Meaning Hi",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name_en",
+        "latex",
+        "meaning_hi"
+      ],
+      "title": "FormulaItem",
+      "type": "object"
+    },
+    "GlossaryItem": {
+      "properties": {
+        "term_en": {
+          "description": "Exam-critical English term kept locked in Hindi text",
+          "title": "Term En",
+          "type": "string"
+        },
+        "meaning_hi": {
+          "description": "Simple Hindi-English explanation",
+          "title": "Meaning Hi",
+          "type": "string"
+        },
+        "phonetic_en": {
+          "description": "English phonetic spelling for non-audio learners",
+          "title": "Phonetic En",
+          "type": "string"
+        },
+        "phonetic_hi": {
+          "description": "Devanagari pronunciation guide",
+          "title": "Phonetic Hi",
+          "type": "string"
+        },
+        "audio_path": {
+          "description": "Relative path inside bundle.zip, e.g. audio/glossary_inertia.mp3",
+          "title": "Audio Path",
+          "type": "string"
+        }
+      },
+      "required": [
+        "term_en",
+        "meaning_hi",
+        "phonetic_en",
+        "phonetic_hi",
+        "audio_path"
+      ],
+      "title": "GlossaryItem",
+      "type": "object"
+    },
+    "LessonsDocument": {
+      "properties": {
+        "prerequisites": {
+          "$ref": "#/$defs/PrerequisiteModule"
+        },
+        "topics": {
+          "items": {
+            "$ref": "#/$defs/Topic"
+          },
+          "title": "Topics",
+          "type": "array"
+        },
+        "summary": {
+          "$ref": "#/$defs/ChapterSummary"
+        },
+        "flashcards": {
+          "items": {
+            "$ref": "#/$defs/Flashcard"
+          },
+          "title": "Flashcards",
+          "type": "array"
+        },
+        "doubt_bank": {
+          "items": {
+            "$ref": "#/$defs/DoubtEntry"
+          },
+          "title": "Doubt Bank",
+          "type": "array"
+        },
+        "transcript_segments": {
+          "items": {
+            "$ref": "#/$defs/TranscriptSegment"
+          },
+          "title": "Transcript Segments",
+          "type": "array"
+        }
+      },
+      "required": [
+        "prerequisites",
+        "topics",
+        "summary"
+      ],
+      "title": "LessonsDocument",
+      "type": "object"
+    },
+    "PrerequisiteModule": {
+      "properties": {
+        "routing_threshold": {
+          "default": 2,
+          "description": "Scores below threshold auto-route to Simplified Mode + Refresher Cards",
+          "title": "Routing Threshold",
+          "type": "integer"
+        },
+        "diagnostic_questions": {
+          "items": {
+            "$ref": "#/$defs/PrerequisiteQuestion"
+          },
+          "title": "Diagnostic Questions",
+          "type": "array"
+        },
+        "refresher_cards": {
+          "items": {
+            "$ref": "#/$defs/RefresherCard"
+          },
+          "title": "Refresher Cards",
+          "type": "array"
+        }
+      },
+      "required": [
+        "diagnostic_questions",
+        "refresher_cards"
+      ],
+      "title": "PrerequisiteModule",
+      "type": "object"
+    },
+    "PrerequisiteQuestion": {
+      "properties": {
+        "question_id": {
+          "title": "Question Id",
+          "type": "string"
+        },
+        "prompt_hi": {
+          "title": "Prompt Hi",
+          "type": "string"
+        },
+        "options": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Map of option keys like {\"A\": \"...\", \"B\": \"...\"}",
+          "title": "Options",
+          "type": "object"
+        },
+        "correct_key": {
+          "enum": [
+            "A",
+            "B",
+            "C",
+            "D"
+          ],
+          "title": "Correct Key",
+          "type": "string"
+        },
+        "explanation_hi": {
+          "title": "Explanation Hi",
+          "type": "string"
+        }
+      },
+      "required": [
+        "question_id",
+        "prompt_hi",
+        "options",
+        "correct_key",
+        "explanation_hi"
+      ],
+      "title": "PrerequisiteQuestion",
+      "type": "object"
+    },
+    "QuizOption": {
+      "properties": {
+        "key": {
+          "enum": [
+            "A",
+            "B",
+            "C",
+            "D"
+          ],
+          "title": "Key",
+          "type": "string"
+        },
+        "text_hi": {
+          "title": "Text Hi",
+          "type": "string"
+        },
+        "is_correct": {
+          "title": "Is Correct",
+          "type": "boolean"
+        },
+        "misconception_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Must match a key in remediations when is_correct is False",
+          "title": "Misconception Id"
+        }
+      },
+      "required": [
+        "key",
+        "text_hi",
+        "is_correct"
+      ],
+      "title": "QuizOption",
+      "type": "object"
+    },
+    "RefresherCard": {
+      "properties": {
+        "card_id": {
+          "title": "Card Id",
+          "type": "string"
+        },
+        "title_hi": {
+          "title": "Title Hi",
+          "type": "string"
+        },
+        "body_hi": {
+          "title": "Body Hi",
+          "type": "string"
+        },
+        "key_takeaway_hi": {
+          "title": "Key Takeaway Hi",
+          "type": "string"
+        }
+      },
+      "required": [
+        "card_id",
+        "title_hi",
+        "body_hi",
+        "key_takeaway_hi"
+      ],
+      "title": "RefresherCard",
+      "type": "object"
+    },
+    "RemediationNode": {
+      "properties": {
+        "misconception_id": {
+          "title": "Misconception Id",
+          "type": "string"
+        },
+        "diagnosis_label_en": {
+          "title": "Diagnosis Label En",
+          "type": "string"
+        },
+        "diagnosis_label_hi": {
+          "title": "Diagnosis Label Hi",
+          "type": "string"
+        },
+        "simpler_explanation_hi": {
+          "title": "Simpler Explanation Hi",
+          "type": "string"
+        },
+        "audio_path": {
+          "title": "Audio Path",
+          "type": "string"
+        },
+        "caption_path": {
+          "title": "Caption Path",
+          "type": "string"
+        },
+        "micro_worked_example_hi": {
+          "title": "Micro Worked Example Hi",
+          "type": "string"
+        },
+        "verification_question": {
+          "$ref": "#/$defs/VerificationQuestion"
+        }
+      },
+      "required": [
+        "misconception_id",
+        "diagnosis_label_en",
+        "diagnosis_label_hi",
+        "simpler_explanation_hi",
+        "audio_path",
+        "caption_path",
+        "micro_worked_example_hi",
+        "verification_question"
+      ],
+      "title": "RemediationNode",
+      "type": "object"
+    },
+    "Topic": {
+      "properties": {
+        "topic_id": {
+          "title": "Topic Id",
+          "type": "string"
+        },
+        "title_en": {
+          "title": "Title En",
+          "type": "string"
+        },
+        "title_hi": {
+          "title": "Title Hi",
+          "type": "string"
+        },
+        "explanations": {
+          "$ref": "#/$defs/DualModeExplanation"
+        },
+        "equations": {
+          "items": {
+            "$ref": "#/$defs/EquationWalkthrough"
+          },
+          "title": "Equations",
+          "type": "array"
+        },
+        "diagrams": {
+          "items": {
+            "$ref": "#/$defs/DiagramWalkthrough"
+          },
+          "title": "Diagrams",
+          "type": "array"
+        },
+        "worked_examples": {
+          "items": {
+            "$ref": "#/$defs/WorkedExample"
+          },
+          "title": "Worked Examples",
+          "type": "array"
+        },
+        "diagnostic_quizzes": {
+          "items": {
+            "$ref": "#/$defs/DiagnosticQuestion"
+          },
+          "title": "Diagnostic Quizzes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "topic_id",
+        "title_en",
+        "title_hi",
+        "explanations"
+      ],
+      "title": "Topic",
+      "type": "object"
+    },
+    "TranscriptSegment": {
+      "properties": {
+        "segment_id": {
+          "title": "Segment Id",
+          "type": "string"
+        },
+        "start_sec": {
+          "title": "Start Sec",
+          "type": "number"
+        },
+        "end_sec": {
+          "title": "End Sec",
+          "type": "number"
+        },
+        "text_original": {
+          "title": "Text Original",
+          "type": "string"
+        },
+        "text_hi": {
+          "title": "Text Hi",
+          "type": "string"
+        },
+        "key_concept": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Key Concept"
+        }
+      },
+      "required": [
+        "segment_id",
+        "start_sec",
+        "end_sec",
+        "text_original",
+        "text_hi"
+      ],
+      "title": "TranscriptSegment",
+      "type": "object"
+    },
+    "ValidationReport": {
+      "properties": {
+        "sympy_total_checks": {
+          "title": "Sympy Total Checks",
+          "type": "integer"
+        },
+        "sympy_passed_checks": {
+          "title": "Sympy Passed Checks",
+          "type": "integer"
+        },
+        "sympy_pass_rate": {
+          "title": "Sympy Pass Rate",
+          "type": "number"
+        },
+        "term_lock_total_checks": {
+          "title": "Term Lock Total Checks",
+          "type": "integer"
+        },
+        "term_lock_passed_checks": {
+          "title": "Term Lock Passed Checks",
+          "type": "integer"
+        },
+        "term_lock_pass_rate": {
+          "title": "Term Lock Pass Rate",
+          "type": "number"
+        },
+        "avg_words_per_sentence_simplified": {
+          "title": "Avg Words Per Sentence Simplified",
+          "type": "number"
+        },
+        "avg_words_per_sentence_exam_ready": {
+          "title": "Avg Words Per Sentence Exam Ready",
+          "type": "number"
+        },
+        "compile_time_sec": {
+          "title": "Compile Time Sec",
+          "type": "number"
+        },
+        "original_pdf_kb": {
+          "title": "Original Pdf Kb",
+          "type": "number"
+        },
+        "bundle_zip_kb": {
+          "title": "Bundle Zip Kb",
+          "type": "number"
+        },
+        "audio_total_kb": {
+          "title": "Audio Total Kb",
+          "type": "number"
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Warnings",
+          "type": "array"
+        }
+      },
+      "required": [
+        "sympy_total_checks",
+        "sympy_passed_checks",
+        "sympy_pass_rate",
+        "term_lock_total_checks",
+        "term_lock_passed_checks",
+        "term_lock_pass_rate",
+        "avg_words_per_sentence_simplified",
+        "avg_words_per_sentence_exam_ready",
+        "compile_time_sec",
+        "original_pdf_kb",
+        "bundle_zip_kb",
+        "audio_total_kb"
+      ],
+      "title": "ValidationReport",
+      "type": "object"
+    },
+    "VerificationQuestion": {
+      "properties": {
+        "prompt_hi": {
+          "title": "Prompt Hi",
+          "type": "string"
+        },
+        "options": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Options",
+          "type": "object"
+        },
+        "correct_key": {
+          "enum": [
+            "A",
+            "B",
+            "C",
+            "D"
+          ],
+          "title": "Correct Key",
+          "type": "string"
+        },
+        "success_feedback_hi": {
+          "title": "Success Feedback Hi",
+          "type": "string"
+        },
+        "sympy_expression": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sympy Expression"
+        },
+        "sympy_verified": {
+          "default": false,
+          "title": "Sympy Verified",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "prompt_hi",
+        "options",
+        "correct_key",
+        "success_feedback_hi"
+      ],
+      "title": "VerificationQuestion",
+      "type": "object"
+    },
+    "WorkedExample": {
+      "properties": {
+        "example_id": {
+          "title": "Example Id",
+          "type": "string"
+        },
+        "problem_hi": {
+          "title": "Problem Hi",
+          "type": "string"
+        },
+        "given_values": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Given Values",
+          "type": "object"
+        },
+        "solution_steps_hi": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Solution Steps Hi",
+          "type": "array"
+        },
+        "final_answer": {
+          "title": "Final Answer",
+          "type": "string"
+        },
+        "sympy_expression": {
+          "description": "Python/SymPy expression used to verify numerical answer",
+          "title": "Sympy Expression",
+          "type": "string"
+        },
+        "sympy_verified": {
+          "default": false,
+          "title": "Sympy Verified",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "example_id",
+        "problem_hi",
+        "given_values",
+        "solution_steps_hi",
+        "final_answer",
+        "sympy_expression"
+      ],
+      "title": "WorkedExample",
+      "type": "object"
+    }
+  },
+  "description": "Master contract representing the 3 JSON files packaged inside bundle.zip.",
+  "properties": {
+    "manifest": {
+      "$ref": "#/$defs/BundleManifest"
+    },
+    "lessons": {
+      "$ref": "#/$defs/LessonsDocument"
+    },
+    "validation_report": {
+      "$ref": "#/$defs/ValidationReport"
+    }
+  },
+  "required": [
+    "manifest",
+    "lessons",
+    "validation_report"
+  ],
+  "title": "BundlePackageSchema",
+  "type": "object"
+}
