@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List
 
-import fitz  # PyMuPDF
+import pymupdf  # PyMuPDF
 
 
 # Matches NCERT-style numbered headings like "4.1 INTRODUCTION" or "5.4 NEWTON'S SECOND LAW"
@@ -67,7 +67,7 @@ def _detect_equations_hint(text: str) -> bool:
     return any(re.search(p, text) for p in patterns)
 
 
-def _render_page_png_base64(page: fitz.Page, dpi: int = 120) -> str:
+def _render_page_png_base64(page: pymupdf.Page, dpi: int = 120) -> str:
     """Render a low-res PNG of a page only if text extraction is sparse (OCR fallback)."""
     pix = page.get_pixmap(dpi=dpi)
     return base64.b64encode(pix.tobytes("png")).decode("ascii")
@@ -90,7 +90,7 @@ def parse_chapter_pdf(
         raise FileNotFoundError(f"PDF not found: {pdf_path}")
 
     original_pdf_kb = round(pdf_path.stat().st_size / 1024, 2)
-    doc = fitz.open(pdf_path)
+    doc = pymupdf.open(pdf_path)
 
     try:
         page_count = len(doc)
@@ -183,7 +183,7 @@ def parse_chapter_pdf(
         doc.close()
 
 
-def _fallback_group_by_pages(doc: fitz.Document, pages_per_chunk: int = 2) -> List[Dict[str, Any]]:
+def _fallback_group_by_pages(doc: pymupdf.Document, pages_per_chunk: int = 2) -> List[Dict[str, Any]]:
     """Fallback splitter when a PDF doesn't follow numbered section headings."""
     grouped: List[Dict[str, Any]] = []
     for start in range(0, len(doc), pages_per_chunk):
@@ -231,7 +231,7 @@ if __name__ == "__main__":
 
     with tempfile.TemporaryDirectory() as tmp_dir:
         test_pdf = Path(tmp_dir) / "sample_laws_of_motion.pdf"
-        demo_doc = fitz.open()
+        demo_doc = pymupdf.open()
         page = demo_doc.new_page()
         page.insert_text((50, 60), sample_text, fontsize=11)
         demo_doc.save(test_pdf)
