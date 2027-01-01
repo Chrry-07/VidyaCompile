@@ -10,10 +10,10 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'icons.svg'],
       manifest: {
-        name: 'VidyaCompile v2 — Offline Physics',
+        name: 'VidyaCompile — Offline Inclusive Learning',
         short_name: 'VidyaCompile',
         description:
-          'Offline-first Hindi + English Physics learning compiler player for Class 11-12 students.',
+          'Offline-first learning compiler & player for any subject in Hindi, Hinglish, and English.',
         theme_color: '#272C42',
         background_color: '#F9F6F0',
         display: 'standalone',
@@ -30,7 +30,8 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2,woff,ttf,json}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2,json}'],
+        globIgnores: ['samples/**'],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         navigateFallback: '/index.html',
         runtimeCaching: [

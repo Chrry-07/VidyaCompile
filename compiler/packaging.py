@@ -12,14 +12,25 @@ from pydantic import BaseModel
 from compiler.audio.tts_generator import synthesize_clip
 
 
-async def generate_audio(jobs: List[Dict[str, Any]], bundle_dir: Path, max_concurrency: int = 4) -> Tuple[int, List[str]]:
+async def generate_audio(
+    jobs: List[Dict[str, Any]],
+    bundle_dir: Path,
+    max_concurrency: int = 4,
+    voice: str = "hi-IN-SwaraNeural",
+) -> Tuple[int, List[str]]:
     semaphore = asyncio.Semaphore(max_concurrency)
 
     async def _one(job: Dict[str, Any]) -> Tuple[int, str]:
         caption = bundle_dir / job["caption_rel"] if job.get("caption_rel") else None
+        chosen_voice = str(job.get("voice") or voice)
         async with semaphore:
             try:
-                res = await synthesize_clip(job["text"], bundle_dir / job["audio_rel"], caption)
+                res = await synthesize_clip(
+                    job["text"],
+                    bundle_dir / job["audio_rel"],
+                    caption,
+                    voice=chosen_voice,
+                )
                 return int(res["size_bytes"]), ""
             except Exception as exc:
                 return 0, f"TTS warning ({job['audio_rel']}): {exc}"

@@ -28,7 +28,18 @@ TOPIC = {
         "remediations": {f"m_{k}": REM for k in "BCD"},
     },
 }
-EXTRAS = {"prerequisites": {"diagnostic_questions": [dict(QUESTION, explanation_hi="x")] * 3}}
+EXTRAS = {
+    "prerequisites": {
+        "diagnostic_questions": [dict(QUESTION, explanation_hi="x")] * 3,
+        "refresher_cards": [{"card_id": "ref_1", "title_hi": "Ref", "body_hi": "Body", "key_takeaway_hi": "Key"}],
+    },
+    "summary": {
+        "one_screen_points_hi": ["Net Force = m × a"],
+        "formula_sheet": [{"name_en": "Second Law", "latex": "F=ma", "meaning_hi": "Force"}],
+    },
+    "flashcards": [{"card_id": "fc_1", "front_hi": "Q", "back_hi": "A", "locked_terms": ["Force"]}],
+    "doubt_bank": [{"doubt_id": "d_1", "question_hi": "Q?", "keywords": ["force"], "answer_hi": "A"}],
+}
 
 
 def fake_llm(**kwargs):
@@ -109,6 +120,105 @@ class Fixes(unittest.TestCase):
 
         walk(lessons)
         Path("/tmp/e2e.zip").write_bytes(res.content)
+
+    def test_pulley_masses_do_not_overlap(self):
+        import xml.etree.ElementTree as ET
+        d = render_parametric_diagram("pulley", {"mass1_kg": 3, "mass2_kg": 5})
+        root = ET.fromstring(d.svg_markup)
+        ns = {"s": "http://www.w3.org/2000/svg"}
+        r1 = root.find(".//s:g[@id='mass-1']/s:rect", ns)
+        r2 = root.find(".//s:g[@id='mass-2']/s:rect", ns)
+        self.assertIsNotNone(r1)
+        self.assertIsNotNone(r2)
+        m1_right = float(r1.attrib["x"]) + float(r1.attrib["width"])
+        m2_left = float(r2.attrib["x"])
+        self.assertLess(m1_right, m2_left)
+
+    def test_horizontal_block_leftward_friction_is_labeled(self):
+        d = render_parametric_diagram(
+            "horizontal_block",
+            {"mass_kg": 2, "force_right_n": 0, "force_left_n": 10, "friction_n": 3},
+        )
+        self.assertEqual(d.computed_summary["net_force_n"], -7.0)
+        self.assertIn("Friction = 3 N (Right)", d.svg_markup)
+
+    def test_negative_applied_forces_rejected(self):
+        with self.assertRaises(ValueError):
+            render_parametric_diagram("horizontal_block", {"mass_kg": 2, "force_right_n": -5, "force_left_n": 0})
+        with self.assertRaises(ValueError):
+            render_parametric_diagram("force_vectors", {"right_n": -1, "left_n": 0, "up_n": 10, "down_n": 10})
+
+    def test_scientific_notation_math_verifier(self):
+        self.assertTrue(verify_math_answer("2.5 * 10**3", "2.5 × 10^3 N").passed)
+        self.assertTrue(verify_math_answer("2500", "2.5e3 N").passed)
+
+    def test_corrupt_pdf_returns_422(self):
+        resp = self.post(b"%PDF-1.4\nnot a real pdf structure at all")
+        self.assertEqual(resp.status_code, 422)
+
+    def test_api_token_enforced_when_configured(self):
+        with mock.patch.dict("os.environ", {"COMPILE_API_TOKEN": "secret-token"}):
+            resp = TestClient(app).post(
+                "/api/compile",
+                files={"pdf_file": ("ch.pdf", make_pdf(text=False), "application/pdf")},
+                headers={"X-API-Token": "wrong-token"},
+            )
+            self.assertEqual(resp.status_code, 401)
+
+    def test_missing_declared_locked_term_is_rejected(self):
+        bad = copy.deepcopy(TOPIC)
+        bad["locked_terms_used"] = ["Inertia"]  # not present in simplified_hi or exam_ready_hi
+        with self.assertRaises(cc.ContentError):
+            cc._validate_topic_json(bad)
+
+    def test_languages_and_subjects_endpoints(self):
+        langs = TestClient(app).get("/api/languages").json()["languages"]
+        for code in ("hi", "hi-en", "en"):
+            self.assertIn(code, langs)
+        subs = TestClient(app).get("/api/subjects").json()
+        self.assertIn("Biology", subs["subjects"])
+        self.assertIn("Computer Science", subs["subjects"])
+        self.assertTrue(subs["custom_subjects_allowed"])
+
+    def test_non_physics_hinglish_compilation_generates_glossary(self):
+        bio_topic = copy.deepcopy(TOPIC)
+        bio_topic["diagram"] = None
+        bio_topic["simplified_hi"] = "Cell photosynthesis se apna food khud banata hai."
+        bio_topic["exam_ready_hi"] = "Photosynthesis sunlight, water, aur CO2 ko glucose mein convert karta hai."
+        bio_topic["locked_terms_used"] = ["Photosynthesis"]
+        bio_extras = copy.deepcopy(EXTRAS)
+        bio_extras["glossary"] = [
+            {
+                "term_en": "Photosynthesis",
+                "meaning_hi": "Sunlight se plants ka food banane ka process.",
+                "phonetic_en": "foh-toh-SIN-thuh-sis",
+                "phonetic_hi": "foto-sin-the-sis",
+            }
+        ]
+
+        def bio_llm(**kwargs):
+            return copy.deepcopy(bio_extras if "prerequisite" in kwargs["user_prompt"] else bio_topic)
+
+        with mock.patch.object(cc, "call_llm_json", side_effect=bio_llm), \
+             mock.patch.object(packaging, "synthesize_clip", fake_tts):
+            res = self.post(
+                make_pdf(),
+                sections="4.4",
+                language="hi-en",
+                subject="Biology",
+                grade_level="Class 10",
+            )
+        self.assertEqual(res.status_code, 200, res.text if res.status_code != 200 else "")
+        self.assertEqual(res.headers.get("X-VidyaCompile-Language"), "hi-en")
+        self.assertEqual(res.headers.get("X-VidyaCompile-Subject"), "Biology")
+        z = zipfile.ZipFile(io.BytesIO(res.content))
+        manifest = json.loads(z.read("manifest.json"))
+        lessons = json.loads(z.read("lessons.json"))
+        self.assertEqual(manifest["subject"], "Biology")
+        self.assertEqual(manifest["language"], "hi-en")
+        self.assertEqual(manifest["grade_level"], "Class 10")
+        self.assertEqual(manifest["glossary"][0]["term_en"], "Photosynthesis")
+        self.assertEqual(lessons["topics"][0]["diagrams"], [])
 
 
 if __name__ == "__main__":

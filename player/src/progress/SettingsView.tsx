@@ -119,7 +119,7 @@ export function SettingsView({
           Active Schema: <strong>v{manifest.schema_version}</strong> • Language: <strong>{manifest.language}</strong> • Source: {manifest.source_attribution}
         </p>
         <p style={{ fontSize: '0.8rem', color: 'var(--vc-text-muted)', marginTop: 4 }}>
-          Local demo bundle generator — connect compiler API for live PDFs.
+          Supports live FastAPI compiler bundles (zero-retention uploads) and standalone offline <code>bundle.zip</code> imports.
         </p>
       </section>
     </div>

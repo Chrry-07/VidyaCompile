@@ -45,14 +45,16 @@ def generate_horizontal_block_svg(
     title_hi: str = "Block पर लगने वाले Horizontal Forces का Free Body Diagram",
 ) -> GeneratedDiagram:
     """Draw a block on a flat surface with opposing horizontal forces and Net Force."""
-    if mass_kg <= 0 or friction_n < 0:
-        raise ValueError("mass must be positive and friction non-negative")
+    if mass_kg <= 0 or friction_n < 0 or force_right_n < 0 or force_left_n < 0:
+        raise ValueError("mass must be positive and forces/friction non-negative")
     driving = force_right_n - force_left_n
     used_friction = min(friction_n, abs(driving))  # block assumed to start at rest
-    total_left = force_left_n + (used_friction if driving > 0 else 0.0)
-    force_right_n = force_right_n + (used_friction if driving < 0 else 0.0)
+    friction_left = used_friction if driving > 0 else 0.0
+    friction_right = used_friction if driving < 0 else 0.0
+    total_left = force_left_n + friction_left
+    total_right = force_right_n + friction_right
     friction_n = used_friction
-    net_force = round(force_right_n - total_left, 2)
+    net_force = round(total_right - total_left, 2)
     accel = round(net_force / mass_kg, 2) if mass_kg > 0 else 0.0
 
     if net_force > 0:
@@ -75,12 +77,24 @@ def generate_horizontal_block_svg(
         net_label = "Net Force = 0 N (Equilibrium)"
 
     left_label = f"F2 = {_fmt(total_left)} N (Left)"
-    if friction_n > 0 and force_left_n == 0:
-        left_label = f"Friction = {_fmt(friction_n)} N (Left)"
+    if friction_left > 0 and force_left_n == 0:
+        left_label = f"Friction = {_fmt(friction_left)} N (Left)"
+    elif friction_left > 0:
+        left_label = f"F2+f = {_fmt(total_left)} N (Left)"
+
+    right_label = f"F1 = {_fmt(total_right)} N (Right)"
+    if friction_right > 0 and force_right_n == 0:
+        right_label = f"Friction = {_fmt(friction_right)} N (Right)"
+    elif friction_right > 0:
+        right_label = f"F1+f = {_fmt(total_right)} N (Right)"
 
     aria_desc = (
         f"एक {_fmt(mass_kg)} kg का block समतल सतह पर रखा है। "
-        f"दाईं ओर {_fmt(force_right_n)} N का Force और बाईं ओर {_fmt(total_left)} N का Force लग रहा है। "
+        f"दाईं ओर कुल {_fmt(total_right)} N का Force (applied {_fmt(force_right_n)} N"
+        + (f", Friction {_fmt(friction_right)} N" if friction_right > 0 else "")
+        + f") और बाईं ओर कुल {_fmt(total_left)} N का Force (applied {_fmt(force_left_n)} N"
+        + (f", Friction {_fmt(friction_left)} N" if friction_left > 0 else "")
+        + f") लग रहा है। "
         f"कुल Net Force {_fmt(abs(net_force))} N ({net_dir}) है और Acceleration {_fmt(abs(accel))} m/s² है।"
     )
 
@@ -96,12 +110,12 @@ def generate_horizontal_block_svg(
   <g id="force-right">
     <line x1="255" y1="132" x2="355" y2="132" stroke="#16a34a" stroke-width="4" />
     <polygon points="355,125 370,132 355,139" fill="#16a34a" />
-    <text x="315" y="118" text-anchor="middle" font-size="13" font-weight="bold" fill="#15803d">F1 = {_esc(_fmt(force_right_n))} N (Right)</text>
+    <text x="315" y="118" text-anchor="middle" font-size="12" font-weight="bold" fill="#15803d">{_esc(right_label)}</text>
   </g>
   <g id="force-left">
     <line x1="165" y1="132" x2="85" y2="132" stroke="#dc2626" stroke-width="4" />
     <polygon points="85,125 70,132 85,139" fill="#dc2626" />
-    <text x="115" y="118" text-anchor="middle" font-size="13" font-weight="bold" fill="#b91c1c">{_esc(left_label)}</text>
+    <text x="112" y="118" text-anchor="middle" font-size="12" font-weight="bold" fill="#b91c1c">{_esc(left_label)}</text>
   </g>
   <g id="force-net">
     {net_arrow}
@@ -238,31 +252,31 @@ def generate_pulley_svg(
     <circle cx="210" cy="65" r="24" fill="#cbd5e1" stroke="#334155" stroke-width="3" />
     <circle cx="210" cy="65" r="5" fill="#334155" />
   </g>
-  <line x1="186" y1="65" x2="186" y2="145" stroke="#334155" stroke-width="2.5" />
-  <line x1="234" y1="65" x2="234" y2="155" stroke="#334155" stroke-width="2.5" />
+  <line x1="176" y1="65" x2="176" y2="145" stroke="#334155" stroke-width="2.5" />
+  <line x1="244" y1="65" x2="244" y2="155" stroke="#334155" stroke-width="2.5" />
   <g id="force-tension">
-    <line x1="186" y1="145" x2="186" y2="105" stroke="#0284c7" stroke-width="3.5" />
-    <polygon points="180,108 186,95 192,108" fill="#0284c7" />
-    <line x1="234" y1="155" x2="234" y2="115" stroke="#0284c7" stroke-width="3.5" />
-    <polygon points="228,118 234,105 240,118" fill="#0284c7" />
-    <text x="128" y="122" font-size="12" font-weight="bold" fill="#0369a1">T = {_esc(_fmt(tension))} N</text>
-    <text x="246" y="122" font-size="12" font-weight="bold" fill="#0369a1">T = {_esc(_fmt(tension))} N</text>
+    <line x1="176" y1="145" x2="176" y2="105" stroke="#0284c7" stroke-width="3.5" />
+    <polygon points="170,108 176,95 182,108" fill="#0284c7" />
+    <line x1="244" y1="155" x2="244" y2="115" stroke="#0284c7" stroke-width="3.5" />
+    <polygon points="238,118 244,105 250,118" fill="#0284c7" />
+    <text x="162" y="122" text-anchor="end" font-size="12" font-weight="bold" fill="#0369a1">T = {_esc(_fmt(tension))} N</text>
+    <text x="258" y="122" text-anchor="start" font-size="12" font-weight="bold" fill="#0369a1">T = {_esc(_fmt(tension))} N</text>
   </g>
   <g id="mass-1">
-    <rect x="160" y="145" width="52" height="40" fill="#dbeafe" stroke="#1d4ed8" stroke-width="2.5" rx="5" />
-    <text x="186" y="170" text-anchor="middle" font-size="13" font-weight="bold" fill="#1e3a8a">{_esc(_fmt(mass1_kg))} kg</text>
+    <rect x="150" y="145" width="52" height="40" fill="#dbeafe" stroke="#1d4ed8" stroke-width="2.5" rx="5" />
+    <text x="176" y="170" text-anchor="middle" font-size="13" font-weight="bold" fill="#1e3a8a">{_esc(_fmt(mass1_kg))} kg</text>
   </g>
   <g id="mass-2">
-    <rect x="208" y="155" width="52" height="46" fill="#dcfce7" stroke="#15803d" stroke-width="2.5" rx="5" />
-    <text x="234" y="183" text-anchor="middle" font-size="13" font-weight="bold" fill="#166534">{_esc(_fmt(mass2_kg))} kg</text>
+    <rect x="218" y="155" width="52" height="46" fill="#dcfce7" stroke="#15803d" stroke-width="2.5" rx="5" />
+    <text x="244" y="183" text-anchor="middle" font-size="13" font-weight="bold" fill="#166534">{_esc(_fmt(mass2_kg))} kg</text>
   </g>
   <g id="force-weight">
-    <line x1="186" y1="185" x2="186" y2="215" stroke="#dc2626" stroke-width="3.5" />
-    <polygon points="180,213 186,225 192,213" fill="#dc2626" />
-    <text x="120" y="218" font-size="12" font-weight="bold" fill="#b91c1c">m1g = {_esc(_fmt(w1))} N</text>
-    <line x1="234" y1="201" x2="234" y2="225" stroke="#dc2626" stroke-width="3.5" />
-    <polygon points="228,223 234,235 240,223" fill="#dc2626" />
-    <text x="246" y="226" font-size="12" font-weight="bold" fill="#b91c1c">m2g = {_esc(_fmt(w2))} N</text>
+    <line x1="176" y1="185" x2="176" y2="213" stroke="#dc2626" stroke-width="3.5" />
+    <polygon points="170,211 176,223 182,211" fill="#dc2626" />
+    <text x="162" y="213" text-anchor="end" font-size="12" font-weight="bold" fill="#b91c1c">m1g = {_esc(_fmt(w1))} N</text>
+    <line x1="244" y1="201" x2="244" y2="220" stroke="#dc2626" stroke-width="3.5" />
+    <polygon points="238,218 244,230 250,218" fill="#dc2626" />
+    <text x="258" y="220" text-anchor="start" font-size="12" font-weight="bold" fill="#b91c1c">m2g = {_esc(_fmt(w2))} N</text>
   </g>
   <g id="force-net">
     <text x="210" y="244" text-anchor="middle" font-size="12" font-weight="bold" fill="#6d28d9">Acceleration a = {_esc(_fmt(accel))} m/s² {_esc(f"({heavier} नीचे)" if accel else "(संतुलन)")}</text>
@@ -292,6 +306,8 @@ def generate_force_vectors_svg(
     title_hi: str = "Object पर सभी Force Vectors का Free Body Diagram",
 ) -> GeneratedDiagram:
     """Draw a 4-direction vector diagram (Normal/Weight + Left/Right forces)."""
+    if min(right_n, left_n, up_n, down_n) < 0:
+        raise ValueError("force magnitudes must be non-negative")
     net_x = round(right_n - left_n, 2)
     net_y = round(up_n - down_n, 2)
 
@@ -320,14 +336,14 @@ def generate_force_vectors_svg(
     <text x="210" y="219" text-anchor="middle" font-size="12" font-weight="bold" fill="#b45309">Down / Weight = {_esc(_fmt(down_n))} N</text>
   </g>
   <g id="force-right">
-    <line x1="234" y1="120" x2="320" y2="120" stroke="#16a34a" stroke-width="3.5" />
-    <polygon points="317,114 330,120 317,126" fill="#16a34a" />
-    <text x="368" y="124" text-anchor="middle" font-size="12" font-weight="bold" fill="#15803d">{_esc(_fmt(right_n))} N</text>
+    <line x1="234" y1="120" x2="310" y2="120" stroke="#16a34a" stroke-width="3.5" />
+    <polygon points="307,114 320,120 307,126" fill="#16a34a" />
+    <text x="328" y="124" text-anchor="start" font-size="12" font-weight="bold" fill="#15803d">{_esc(_fmt(right_n))} N</text>
   </g>
   <g id="force-left">
-    <line x1="186" y1="120" x2="100" y2="120" stroke="#dc2626" stroke-width="3.5" />
-    <polygon points="103,114 90,120 103,126" fill="#dc2626" />
-    <text x="52" y="124" text-anchor="middle" font-size="12" font-weight="bold" fill="#b91c1c">{_esc(_fmt(left_n))} N</text>
+    <line x1="186" y1="120" x2="110" y2="120" stroke="#dc2626" stroke-width="3.5" />
+    <polygon points="113,114 100,120 113,126" fill="#dc2626" />
+    <text x="92" y="124" text-anchor="end" font-size="12" font-weight="bold" fill="#b91c1c">{_esc(_fmt(left_n))} N</text>
   </g>
   <g id="force-net">
     <text x="210" y="235" text-anchor="middle" font-size="12" font-weight="bold" fill="#6d28d9">Net X = {_esc(_fmt(net_x))} N | Net Y = {_esc(_fmt(net_y))} N</text>

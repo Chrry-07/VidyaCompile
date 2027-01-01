@@ -64,7 +64,7 @@ export function Sidebar({
         <BrandMark size={34} />
         <div style={{ minWidth: 0, flex: 1 }}>
           <div className="vc-brand-title">VidyaCompile</div>
-          <div className="vc-brand-sub">Offline STEM</div>
+          <div className="vc-brand-sub">Offline Learning</div>
         </div>
         {mobileOpen && (
           <button

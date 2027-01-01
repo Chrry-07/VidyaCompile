@@ -35,6 +35,7 @@ import {
   DEFAULT_PROGRESS,
   type AccessibilitySettings,
   type BundlePackage,
+  type CaptionTrack,
   type GlossaryItem,
   type LearningMode,
   type LeitnerCardState,
@@ -47,8 +48,19 @@ interface StoredBundleItem {
   bundle_id: string
   addedAt: string
   sizeKB: number
+  audioCount?: number
   pkg: BundlePackage
   isBuiltIn?: boolean
+}
+
+function touchStreak(prev: UserProgress): { streakDays: number; lastActiveDate: string } {
+  const today = new Date().toISOString().slice(0, 10)
+  if (prev.lastActiveDate === today) {
+    return { streakDays: Math.max(1, prev.streakDays), lastActiveDate: today }
+  }
+  const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10)
+  const streakDays = prev.lastActiveDate === yesterday ? prev.streakDays + 1 : 1
+  return { streakDays, lastActiveDate: today }
 }
 
 export function App() {
@@ -69,7 +81,9 @@ export function App() {
   const [activeBundleId, setActiveBundleId] = useState<string>(
     LAWS_OF_MOTION_BUNDLE.manifest.bundle_id,
   )
-  const [activeTopicId, setActiveTopicId] = useState<string>('topic-02-first-law')
+  const [activeTopicId, setActiveTopicId] = useState<string>(
+    LAWS_OF_MOTION_BUNDLE.lessons.topics[0]?.topic_id ?? '',
+  )
   const [learningMode, setLearningMode] = useState<LearningMode>('simplified')
 
   // Persistent User State
@@ -112,7 +126,9 @@ export function App() {
       setProgress(savedProg)
       setSettings(savedSet)
       setQueuedDoubts(savedDoubts)
-      setActiveTopicId(savedProg.lastTopicId || 'topic-02-first-law')
+      setActiveTopicId(
+        savedProg.lastTopicId || LAWS_OF_MOTION_BUNDLE.lessons.topics[0]?.topic_id || '',
+      )
       setStorage(est)
       const map: Record<string, LeitnerCardState> = {}
       savedLeitner.forEach((l) => {
@@ -161,6 +177,7 @@ export function App() {
       bundle_id: LAWS_OF_MOTION_BUNDLE.manifest.bundle_id,
       addedAt: LAWS_OF_MOTION_BUNDLE.manifest.created_at,
       sizeKB: LAWS_OF_MOTION_BUNDLE.validation_report.bundle_zip_kb,
+      audioCount: 0,
       pkg: LAWS_OF_MOTION_BUNDLE,
       isBuiltIn: true,
     }
@@ -201,16 +218,33 @@ export function App() {
   }, [])
 
   const handleOpenTopic = (topicId: string) => {
-    setActiveTopicId(topicId)
-    updateProgress((prev) => ({ ...prev, lastTopicId: topicId }))
+    const fallback = activeBundle.lessons.topics[0]?.topic_id ?? ''
+    const resolved = activeBundle.lessons.topics.some((t) => t.topic_id === topicId)
+      ? topicId
+      : fallback
+    setActiveTopicId(resolved)
+    updateProgress((prev) => ({ ...prev, lastTopicId: resolved }))
+    setRoute('lesson')
+  }
+
+  const handleSelectBundle = (bundleId: string) => {
+    setActiveBundleId(bundleId)
+    const found = allBundles.find((b) => b.bundle_id === bundleId)?.pkg
+    const firstTopic = found?.lessons.topics[0]?.topic_id ?? ''
+    setActiveTopicId(firstTopic)
+    updateProgress((prev) => ({ ...prev, lastTopicId: firstTopic }))
     setRoute('lesson')
   }
 
   const handleToggleTopicComplete = (topicId: string) => {
     updateProgress((prev) => {
       const exists = prev.completedTopics.includes(topicId)
+      const streak = exists
+        ? { streakDays: prev.streakDays, lastActiveDate: prev.lastActiveDate ?? null }
+        : touchStreak(prev)
       return {
         ...prev,
+        ...streak,
         completedTopics: exists
           ? prev.completedTopics.filter((id) => id !== topicId)
           : [...prev.completedTopics, topicId],
@@ -233,6 +267,7 @@ export function App() {
   const handleRecordQuizAttempt = (quizId: string, correct: boolean, mastered: boolean) => {
     updateProgress((prev) => ({
       ...prev,
+      ...touchStreak(prev),
       quizAttempts: prev.quizAttempts + 1,
       quizCorrect: prev.quizCorrect + (correct ? 1 : 0),
       masteredQuizzes:
@@ -244,16 +279,35 @@ export function App() {
 
   const handleDiagnosticComplete = (score: number, recommendedMode: LearningMode) => {
     setLearningMode(recommendedMode)
-    updateProgress((prev) => ({ ...prev, diagnosticScore: score }))
+    updateProgress((prev) => ({
+      ...prev,
+      ...touchStreak(prev),
+      diagnosticScore: score,
+    }))
   }
 
-  const handleImportBundle = (pkg: BundlePackage, sizeKB: number) => {
-    void saveBundle(pkg, sizeKB).then(() => refreshStorage())
+  const handleImportBundle = (
+    pkg: BundlePackage,
+    sizeKB: number,
+    media?: Record<string, Blob>,
+    captions?: Record<string, CaptionTrack>,
+  ) => {
+    const audioCount = media ? Object.keys(media).length : 0
+    void saveBundle(pkg, sizeKB, media, captions).then(() => refreshStorage())
     setImportedBundles((prev) => [
-      { bundle_id: pkg.manifest.bundle_id, addedAt: new Date().toISOString(), sizeKB, pkg },
+      {
+        bundle_id: pkg.manifest.bundle_id,
+        addedAt: new Date().toISOString(),
+        sizeKB,
+        audioCount,
+        pkg,
+      },
       ...prev.filter((b) => b.bundle_id !== pkg.manifest.bundle_id),
     ])
     setActiveBundleId(pkg.manifest.bundle_id)
+    const firstTopic = pkg.lessons.topics[0]?.topic_id ?? ''
+    setActiveTopicId(firstTopic)
+    updateProgress((prev) => ({ ...prev, lastTopicId: firstTopic }))
   }
 
   const handleDeleteBundle = (bundleId: string) => {
@@ -261,6 +315,7 @@ export function App() {
     setImportedBundles((prev) => prev.filter((b) => b.bundle_id !== bundleId))
     if (activeBundleId === bundleId) {
       setActiveBundleId(LAWS_OF_MOTION_BUNDLE.manifest.bundle_id)
+      setActiveTopicId(LAWS_OF_MOTION_BUNDLE.lessons.topics[0]?.topic_id ?? '')
     }
   }
 
@@ -282,6 +337,7 @@ export function App() {
   }
 
   const handleRateFlashcard = (cardId: string, remembered: boolean) => {
+    updateProgress((prev) => ({ ...prev, ...touchStreak(prev) }))
     setLeitnerMap((prev) => {
       const currentBox = prev[cardId]?.box ?? 1
       const nextBox: 1 | 2 | 3 = remembered
@@ -320,10 +376,15 @@ export function App() {
     setLeitnerMap({})
     setProgress(DEFAULT_PROGRESS)
     setActiveBundleId(LAWS_OF_MOTION_BUNDLE.manifest.bundle_id)
+    setActiveTopicId(LAWS_OF_MOTION_BUNDLE.lessons.topics[0]?.topic_id ?? '')
   }
 
   return (
     <div className="vc-shell">
+      <a href="#main-content" className="vc-skip-link">
+        Skip to main content
+      </a>
+
       {settings.readingRuler && (
         <div className="vc-reading-ruler" style={{ top: rulerY }} aria-hidden="true" />
       )}
@@ -355,136 +416,137 @@ export function App() {
           queuedDoubtsCount={queuedDoubts.length}
         />
 
-        {route === 'dashboard' && (
-          <DashboardView
-            bundle={activeBundle}
-            bundlesCount={allBundles.length}
-            progress={progress}
-            dueRevisionCount={dueRevisionCount}
-            onNavigate={setRoute}
-            onOpenTopic={handleOpenTopic}
-          />
-        )}
+        <main id="main-content" tabIndex={-1} style={{ outline: 'none', display: 'flex', flexDirection: 'column', gap: 18 }}>
+          {route === 'dashboard' && (
+            <DashboardView
+              bundle={activeBundle}
+              bundlesCount={allBundles.length}
+              progress={progress}
+              dueRevisionCount={dueRevisionCount}
+              onNavigate={setRoute}
+              onOpenTopic={handleOpenTopic}
+            />
+          )}
 
-        {route === 'bundles' && (
-          <BundlesView
-            bundles={allBundles}
-            activeBundleId={activeBundleId}
-            onSelectBundle={(id) => {
-              setActiveBundleId(id)
-              setRoute('lesson')
-            }}
-            onImportBundle={handleImportBundle}
-            onDeleteBundle={handleDeleteBundle}
-            onStartCompile={() => setRoute('compile')}
-          />
-        )}
+          {route === 'bundles' && (
+            <BundlesView
+              bundles={allBundles}
+              activeBundleId={activeBundleId}
+              onSelectBundle={handleSelectBundle}
+              onImportBundle={handleImportBundle}
+              onDeleteBundle={handleDeleteBundle}
+              onStartCompile={() => setRoute('compile')}
+            />
+          )}
 
-        {route === 'compile' && (
-          <CompileView
-            onImportBundle={handleImportBundle}
-            onOpenLesson={() => setRoute('lesson')}
-          />
-        )}
+          {route === 'compile' && (
+            <CompileView
+              onImportBundle={handleImportBundle}
+              onOpenLesson={() => setRoute('lesson')}
+            />
+          )}
 
-        {route === 'lesson' && (
-          <LessonPlayerView
-            bundle={activeBundle}
-            activeTopicId={activeTopicId}
-            mode={learningMode}
-            onModeChange={setLearningMode}
-            onSelectTopic={handleOpenTopic}
-            onToggleComplete={handleToggleTopicComplete}
-            progress={progress}
-            settings={settings}
-            onUpdateSettings={updateSettings}
-            onSelectGlossaryTerm={setDrawerTerm}
-            onNavigate={setRoute}
-          />
-        )}
+          {route === 'lesson' && (
+            <LessonPlayerView
+              bundle={activeBundle}
+              activeTopicId={activeTopicId}
+              mode={learningMode}
+              onModeChange={setLearningMode}
+              onSelectTopic={handleOpenTopic}
+              onToggleComplete={handleToggleTopicComplete}
+              progress={progress}
+              settings={settings}
+              onUpdateSettings={updateSettings}
+              onSelectGlossaryTerm={setDrawerTerm}
+              onNavigate={setRoute}
+            />
+          )}
 
-        {route === 'diagnostic' && (
-          <DiagnosticView
-            bundle={activeBundle}
-            onComplete={handleDiagnosticComplete}
-            onStartLesson={(recMode) => {
-              setLearningMode(recMode)
-              handleOpenTopic('topic-02-first-law')
-            }}
-          />
-        )}
+          {route === 'diagnostic' && (
+            <DiagnosticView
+              bundle={activeBundle}
+              onComplete={handleDiagnosticComplete}
+              onStartLesson={(recMode) => {
+                setLearningMode(recMode)
+                handleOpenTopic(activeBundle.lessons.topics[0]?.topic_id ?? '')
+              }}
+            />
+          )}
 
-        {route === 'mastery' && (
-          <MasteryEngineView
-            bundle={activeBundle}
-            masteredQuizIds={progress.masteredQuizzes}
-            talkBackSafeMute={settings.talkBackSafeMute}
-            playbackRate={settings.playbackRate}
-            onRecordAttempt={handleRecordQuizAttempt}
-            onSelectGlossaryTerm={setDrawerTerm}
-          />
-        )}
+          {route === 'mastery' && (
+            <MasteryEngineView
+              bundle={activeBundle}
+              masteredQuizIds={progress.masteredQuizzes}
+              talkBackSafeMute={settings.talkBackSafeMute}
+              playbackRate={settings.playbackRate}
+              onRecordAttempt={handleRecordQuizAttempt}
+              onSelectGlossaryTerm={setDrawerTerm}
+            />
+          )}
 
-        {route === 'glossary' && (
-          <GlossaryView
-            glossary={activeBundle.manifest.glossary}
-            bookmarkedTerms={progress.bookmarkedTerms}
-            initialQuery={glossarySeedQuery}
-            talkBackSafeMute={settings.talkBackSafeMute}
-            playbackRate={settings.playbackRate}
-            onToggleBookmark={handleToggleBookmark}
-          />
-        )}
+          {route === 'glossary' && (
+            <GlossaryView
+              bundleId={activeBundle.manifest.bundle_id}
+              glossary={activeBundle.manifest.glossary}
+              bookmarkedTerms={progress.bookmarkedTerms}
+              initialQuery={glossarySeedQuery}
+              talkBackSafeMute={settings.talkBackSafeMute}
+              playbackRate={settings.playbackRate}
+              onToggleBookmark={handleToggleBookmark}
+            />
+          )}
 
-        {route === 'doubts' && (
-          <DoubtBankView
-            bundle={activeBundle}
-            queuedDoubts={queuedDoubts}
-            initialQuery={doubtSeedQuery}
-            talkBackSafeMute={settings.talkBackSafeMute}
-            playbackRate={settings.playbackRate}
-            onSaveDoubt={handleSaveDoubt}
-            onDeleteQueuedDoubt={handleDeleteQueuedDoubt}
-            onOpenTopic={handleOpenTopic}
-          />
-        )}
+          {route === 'doubts' && (
+            <DoubtBankView
+              bundle={activeBundle}
+              queuedDoubts={queuedDoubts}
+              initialQuery={doubtSeedQuery}
+              talkBackSafeMute={settings.talkBackSafeMute}
+              playbackRate={settings.playbackRate}
+              onSaveDoubt={handleSaveDoubt}
+              onDeleteQueuedDoubt={handleDeleteQueuedDoubt}
+              onOpenTopic={handleOpenTopic}
+            />
+          )}
 
-        {route === 'progress' && (
-          <ProgressRevisionView
-            bundle={activeBundle}
-            progress={progress}
-            leitnerStates={leitnerMap}
-            onRateCard={handleRateFlashcard}
-          />
-        )}
+          {route === 'progress' && (
+            <ProgressRevisionView
+              bundle={activeBundle}
+              progress={progress}
+              leitnerStates={leitnerMap}
+              onRateCard={handleRateFlashcard}
+            />
+          )}
 
-        {route === 'accessibility' && (
-          <AccessibilityView
-            settings={settings}
-            onUpdate={updateSettings}
-            onReset={() => {
-              setSettings(DEFAULT_ACCESSIBILITY_SETTINGS)
-              void saveSettings(DEFAULT_ACCESSIBILITY_SETTINGS)
-            }}
-          />
-        )}
+          {route === 'accessibility' && (
+            <AccessibilityView
+              settings={settings}
+              onUpdate={updateSettings}
+              onReset={() => {
+                setSettings(DEFAULT_ACCESSIBILITY_SETTINGS)
+                void saveSettings(DEFAULT_ACCESSIBILITY_SETTINGS)
+              }}
+            />
+          )}
 
-        {route === 'settings' && (
-          <SettingsView
-            manifest={activeBundle.manifest}
-            storage={storage}
-            isOffline={isOffline}
-            settings={settings}
-            onToggleDark={() =>
-              updateSettings({ highContrastDark: !settings.highContrastDark })
-            }
-            onClearData={handleClearData}
-            onRefreshStorage={() => void refreshStorage()}
-          />
-        )}
+          {route === 'settings' && (
+            <SettingsView
+              manifest={activeBundle.manifest}
+              storage={storage}
+              isOffline={isOffline}
+              settings={settings}
+              onToggleDark={() =>
+                updateSettings({ highContrastDark: !settings.highContrastDark })
+              }
+              onClearData={handleClearData}
+              onRefreshStorage={() => void refreshStorage()}
+            />
+          )}
+        </main>
       </div>
 
       <GlossaryDrawer
+        bundleId={activeBundle.manifest.bundle_id}
         term={drawerTerm}
         isBookmarked={
           drawerTerm ? progress.bookmarkedTerms.includes(drawerTerm.term_en) : false

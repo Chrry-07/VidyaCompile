@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Bookmark, Search, Volume2 } from 'lucide-react'
-import { speakOfflineDemo } from '../offline/audioSynth'
+import { playBundledOrFallback } from '../offline/audioSynth'
 import type { GlossaryItem } from '../types/bundle'
 
 interface GlossaryViewProps {
+  bundleId: string
   glossary: GlossaryItem[]
   bookmarkedTerms: string[]
   initialQuery?: string
@@ -13,6 +14,7 @@ interface GlossaryViewProps {
 }
 
 export function GlossaryView({
+  bundleId,
   glossary,
   bookmarkedTerms,
   initialQuery = '',
@@ -23,6 +25,10 @@ export function GlossaryView({
   const [query, setQuery] = useState(initialQuery)
   const [letter, setLetter] = useState<string>('ALL')
   const [onlyBookmarked, setOnlyBookmarked] = useState(false)
+
+  useEffect(() => {
+    setQuery(initialQuery)
+  }, [initialQuery])
 
   const letters = useMemo(() => {
     const set = new Set(glossary.map((g) => g.term_en[0]?.toUpperCase() || 'A'))
@@ -130,11 +136,16 @@ export function GlossaryView({
                       type="button"
                       className="vc-icon-btn"
                       onClick={() =>
-                        speakOfflineDemo(`${item.term_en}. ${item.phonetic_hi}. ${item.meaning_hi}`, {
-                          lang: 'hi-IN',
-                          rate: playbackRate,
-                          muted: talkBackSafeMute,
-                        })
+                        void playBundledOrFallback(
+                          bundleId,
+                          item.audio_path,
+                          `${item.term_en}. ${item.phonetic_hi}. ${item.meaning_hi}`,
+                          {
+                            lang: 'hi-IN',
+                            rate: playbackRate,
+                            muted: talkBackSafeMute,
+                          },
+                        )
                       }
                       aria-label={`Pronounce ${item.term_en}`}
                     >

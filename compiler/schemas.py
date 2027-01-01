@@ -27,14 +27,15 @@ class BundleManifest(BaseModel):
     bundle_id: str
     schema_version: str = "2.0.0"
     chapter_title: str
-    subject: str = "Physics"
-    language: str = "hi"
+    subject: str = Field(default="Physics", description="Any subject, e.g. Physics, Biology, History, CS, Mathematics")
+    grade_level: str = Field(default="General", description="Optional class/level, e.g. Class 11, Undergraduate, Competitive")
+    language: str = Field(default="hi", description="Target lesson language: 'hi' (Hindi), 'hi-en' (Hinglish), or 'en' (English)")
     created_at: str
     byoc_notice: str = (
         "Compiled via Bring-Your-Own-Content (BYOC). Contains original transformative "
         "explanations, parametric diagrams, and practice items; no raw copyrighted textbook pages."
     )
-    source_attribution: str = "Aligned with NCERT Class 11 Physics syllabus (user-supplied chapter)"
+    source_attribution: str = "Compiled from user-supplied course material (BYOC)"
     glossary: List[GlossaryItem] = Field(default_factory=list)
 
 

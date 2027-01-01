@@ -8,11 +8,20 @@ export interface GlossaryItem {
   audio_path: string
 }
 
+export type LessonLanguage = 'hi' | 'hi-en' | 'en'
+
+export const LANGUAGE_LABELS: Record<LessonLanguage, string> = {
+  hi: 'हिन्दी (Hindi)',
+  'hi-en': 'Hinglish',
+  en: 'English',
+}
+
 export interface BundleManifest {
   bundle_id: string
   schema_version: string
   chapter_title: string
   subject: string
+  grade_level?: string
   language: string
   created_at: string
   byoc_notice: string
@@ -240,6 +249,18 @@ export interface LeitnerCardState {
   reviews: number
 }
 
+export interface CaptionCue {
+  start_sec: number
+  end_sec: number
+  text: string
+}
+
+export interface CaptionTrack {
+  voice?: string
+  text: string
+  cues: CaptionCue[]
+}
+
 export interface UserProgress {
   completedTopics: string[]
   masteredQuizzes: string[]
@@ -249,6 +270,7 @@ export interface UserProgress {
   diagnosticScore: number | null
   lastTopicId: string
   streakDays: number
+  lastActiveDate?: string | null
 }
 
 export interface AccessibilitySettings {
@@ -288,12 +310,13 @@ export const DEFAULT_ACCESSIBILITY_SETTINGS: AccessibilitySettings = {
 }
 
 export const DEFAULT_PROGRESS: UserProgress = {
-  completedTopics: ['topic-01-intro'],
+  completedTopics: [],
   masteredQuizzes: [],
-  quizAttempts: 4,
-  quizCorrect: 3,
-  bookmarkedTerms: ['Inertia', 'Net Force'],
+  quizAttempts: 0,
+  quizCorrect: 0,
+  bookmarkedTerms: [],
   diagnosticScore: null,
-  lastTopicId: 'topic-02-first-law',
-  streakDays: 5,
+  lastTopicId: '',
+  streakDays: 0,
+  lastActiveDate: null,
 }

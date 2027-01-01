@@ -45,7 +45,9 @@ export function DashboardView({
         <div>
           <h1 className="vc-page-title">My Learning Space</h1>
           <p className="vc-page-sub hi-text">
-            NCERT Class 11 Physics • {bundle.manifest.chapter_title}
+            {bundle.manifest.subject}
+            {bundle.manifest.grade_level ? ` (${bundle.manifest.grade_level})` : ''} •{' '}
+            {bundle.manifest.language.toUpperCase()} • {bundle.manifest.chapter_title}
           </p>
         </div>
         <div className="vc-tabs">
@@ -78,7 +80,7 @@ export function DashboardView({
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span className="vc-pill" style={{ background: '#FFFFFF', color: '#272C42', borderColor: 'rgba(39,44,66,0.2)' }}>
-              Physics Ch. 05
+              {bundle.manifest.subject}
             </span>
             <Bookmark size={17} color="#272C42" aria-hidden="true" />
           </div>
@@ -87,7 +89,7 @@ export function DashboardView({
               Continue Learning
             </h2>
             <p className="hi-text" style={{ fontSize: '0.84rem', color: 'var(--vc-text-secondary)' }}>
-              Laws of Motion — गति के नियम
+              {bundle.manifest.chapter_title}
             </p>
           </div>
           <div>
@@ -106,7 +108,9 @@ export function DashboardView({
             <button
               type="button"
               className="vc-btn vc-btn-primary vc-btn-sm"
-              onClick={() => onOpenTopic(progress.lastTopicId || 'topic-02-first-law')}
+              onClick={() =>
+                onOpenTopic(progress.lastTopicId || bundle.lessons.topics[0]?.topic_id || '')
+              }
             >
               <Play size={13} />
               Continue
@@ -316,7 +320,9 @@ export function DashboardView({
               Your Next Challenge: Concept Check
             </h2>
             <p className="hi-text" style={{ fontSize: '0.88rem', color: '#CBD5E1', marginTop: 8 }}>
-              “क्या constant velocity के लिए लगातार Force चाहिए?” — समझ की जाँच करें और सरल व्याख्या के साथ अभ्यास पूरा करें।
+              {bundle.lessons.topics[0]?.diagnostic_quizzes[0]?.prompt_hi ||
+                bundle.lessons.doubt_bank[0]?.question_hi ||
+                'Test your understanding with misconception-aware feedback.'}
             </p>
           </div>
 
@@ -333,7 +339,9 @@ export function DashboardView({
           >
             <span>Pre-Flight Check</span>
             <span className="tabular-nums" style={{ color: '#E7B053', fontWeight: 700 }}>
-              {progress.diagnosticScore !== null ? `${progress.diagnosticScore}/3 scored` : 'Not taken'}
+              {progress.diagnosticScore !== null
+                ? `${progress.diagnosticScore}/${bundle.lessons.prerequisites.diagnostic_questions.length || 3} scored`
+                : 'Not taken'}
             </span>
           </div>
 

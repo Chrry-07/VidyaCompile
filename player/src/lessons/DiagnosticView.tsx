@@ -48,6 +48,18 @@ export function DiagnosticView({ bundle, onComplete, onStartLesson }: Diagnostic
     setFinished(false)
   }
 
+  if (questions.length === 0) {
+    return (
+      <div className="vc-panel" style={{ display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 640 }}>
+        <h1 className="vc-page-title">Pre-Flight Check</h1>
+        <p className="vc-page-sub">No prerequisite questions are included in this bundle.</p>
+        <button type="button" className="vc-btn vc-btn-primary vc-btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => onStartLesson('simplified')}>
+          Open Lesson Player <ArrowRight size={15} />
+        </button>
+      </div>
+    )
+  }
+
   if (finished) {
     const needsRefresher = score < threshold
     const recMode: LearningMode = needsRefresher ? 'simplified' : 'exam_ready'
@@ -74,7 +86,7 @@ export function DiagnosticView({ bundle, onComplete, onStartLesson }: Diagnostic
           </h1>
           <p className="hi-text">
             {needsRefresher
-              ? 'कोई चिंता नहीं! पहले नीचे दिए गए 3 छोटे Prerequisite Refresher कार्ड्स पढ़ लीजिए, फिर Simplified Hindi मोड में Newton’s First Law शुरू करें।'
+              ? `कोई चिंता नहीं! पहले नीचे दिए गए ${refreshers.length} छोटे Prerequisite Refresher कार्ड्स पढ़ लीजिए, फिर Simplified Hindi मोड में पाठ शुरू करें।`
               : 'शाबाश! आपके मूल Physics concepts मज़बूत हैं। आप सीधे Exam-Ready बोर्ड स्तर की भाषा में पाठ शुरू कर सकते हैं।'}
           </p>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>

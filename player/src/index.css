@@ -9,24 +9,25 @@
   --vc-navy: #272C42;
   --vc-navy-muted: #4A516B;
   --vc-navy-soft: #363D59;
-  --vc-orange: #F36E2B;
-  --vc-orange-dark: #D95717;
+  --vc-orange: #C2410C;
+  --vc-orange-dark: #9A3412;
   --vc-orange-tint: #FFF0E8;
   --vc-gold: #E7B053;
   --vc-gold-tint: #FDF5E4;
-  --vc-blue: #3D6DB5;
+  --vc-blue: #255399;
   --vc-blue-tint: #EBF1FA;
   --vc-mist: #D8DCE8;
   --vc-mist-tint: #EEF0F6;
-  --vc-emerald: #059669;
+  --vc-emerald: #047857;
+  --vc-emerald-btn: #047857;
   --vc-emerald-tint: #E6F7F1;
-  --vc-rose: #C84B4B;
+  --vc-rose: #B91C1C;
   --vc-rose-tint: #FCEEEE;
 
   /* Semantic Text & Border */
   --vc-text: #272C42;
-  --vc-text-secondary: #4E556D;
-  --vc-text-muted: #68708A;
+  --vc-text-secondary: #434A63;
+  --vc-text-muted: #525A73;
   --vc-border: #D8DCE8;
   --vc-border-strong: #272C42;
 
@@ -74,6 +75,11 @@
   --vc-text: #F8FAFC;
   --vc-text-secondary: #CBD5E1;
   --vc-text-muted: #94A3B8;
+  --vc-blue: #93C5FD;
+  --vc-emerald: #34D399;
+  --vc-orange: #FB923C;
+  --vc-orange-dark: #FDBA74;
+  --vc-rose: #FCA5A5;
   --vc-border: #334155;
   --vc-border-strong: #94A3B8;
   --vc-sidebar-bg: #0F172A;
@@ -1113,4 +1119,73 @@ a:focus-visible {
 .vc-dropzone.is-dragging {
   background: var(--vc-gold-tint);
   border-color: var(--vc-orange);
+}
+
+/* Skip to main content link (keyboard & screen-reader accessibility) */
+.vc-skip-link {
+  position: fixed;
+  top: -100px;
+  left: 14px;
+  z-index: 200;
+  background: var(--vc-navy);
+  color: #FFFFFF;
+  padding: 10px 16px;
+  border-radius: 12px;
+  font-family: var(--vc-font-latin);
+  font-weight: 700;
+  font-size: 0.88rem;
+  text-decoration: none;
+  border: 2px solid var(--vc-gold);
+}
+
+.vc-skip-link:focus {
+  top: 12px;
+}
+
+/* Dark-mode primary & emerald button contrast (white on burnt orange / deep emerald >= 5:1) */
+[data-theme='dark'] .vc-btn-primary {
+  background: #C2410C;
+  color: #FFFFFF;
+}
+
+[data-theme='dark'] .vc-btn-primary:hover {
+  background: #9A3412;
+}
+
+[data-theme='dark'] .vc-btn-emerald {
+  background: #047857;
+  color: #FFFFFF;
+}
+
+/* Dynamic highlighting for compiler-generated parametric SVGs */
+.vc-custom-svg-wrap svg {
+  width: 100%;
+  max-width: 480px;
+  height: auto;
+  display: block;
+}
+
+.vc-custom-svg-wrap g[id] {
+  transition: opacity 0.2s ease, filter 0.2s ease;
+}
+
+.vc-custom-svg-wrap g[data-vc-highlight='true'] {
+  filter: drop-shadow(0 0 4px rgba(194, 65, 12, 0.55));
+}
+
+/* Disabled button clarity */
+.vc-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Respect OS reduced-motion preference */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

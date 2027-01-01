@@ -80,13 +80,20 @@ def safe_evaluate_expression(expression: str) -> float:
 def extract_numbers_from_answer(answer_text: str) -> List[float]:
     """
     Extract numeric values from an answer string while ignoring unit exponents
-    like `m/s^2`, `m/s²`, or `s^-2`.
+    like `m/s^2`, `m/s²`, or `s^-2`, and supporting scientific notation (`2e3`, `2 × 10^3`).
     """
+    # Convert "2.5 × 10^3" / "2.5 * 10**3" into "2.5e3" before stripping unit exponents
+    cleaned = re.sub(
+        r"([-+]?\d+(?:\.\d+)?)\s*[×x*]\s*10\s*(?:\^|\*\*)\s*\(?\s*([-+]?\d+)\s*\)?",
+        r"\1e\2",
+        answer_text,
+        flags=re.IGNORECASE,
+    )
     # Strip unit exponents so "3 m/s^2" does not falsely extract "2"
-    cleaned = re.sub(r"(?:m/s|s|m)\s*\^?\s*-?[²³23]", " ", answer_text, flags=re.IGNORECASE)
+    cleaned = re.sub(r"(?:m/s|s|m)\s*\^?\s*-?[²³23]", " ", cleaned, flags=re.IGNORECASE)
     cleaned = cleaned.replace("²", " ").replace("³", " ")
     cleaned = re.sub(r"(?<=\d),(?=\d{3})", "", cleaned)  # 1,000 -> 1000
-    matches = re.findall(r"[-+]?\d+(?:\.\d+)?", cleaned)
+    matches = re.findall(r"[-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?", cleaned)
     return [float(m) for m in matches]
 
 

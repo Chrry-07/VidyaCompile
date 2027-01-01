@@ -2,6 +2,7 @@ import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import type {
   AccessibilitySettings,
   BundlePackage,
+  CaptionTrack,
   LeitnerCardState,
   QueuedDoubt,
   UserProgress,
@@ -15,8 +16,17 @@ interface VidyaCompileDB extends DBSchema {
       bundle_id: string
       addedAt: string
       sizeKB: number
+      audioCount?: number
       pkg: BundlePackage
     }
+  }
+  media: {
+    key: string // `${bundle_id}:${relPath}`
+    value: Blob
+  }
+  captions: {
+    key: string // `${bundle_id}:${relPath}`
+    value: CaptionTrack
   }
   queuedDoubts: {
     key: string
@@ -33,7 +43,7 @@ interface VidyaCompileDB extends DBSchema {
 }
 
 const DB_NAME = 'vidyacompile-v2'
-const DB_VERSION = 1
+const DB_VERSION = 2
 
 let dbPromise: Promise<IDBPDatabase<VidyaCompileDB>> | null = null
 
@@ -43,6 +53,12 @@ function getDB() {
       upgrade(db) {
         if (!db.objectStoreNames.contains('bundles')) {
           db.createObjectStore('bundles', { keyPath: 'bundle_id' })
+        }
+        if (!db.objectStoreNames.contains('media')) {
+          db.createObjectStore('media')
+        }
+        if (!db.objectStoreNames.contains('captions')) {
+          db.createObjectStore('captions')
         }
         if (!db.objectStoreNames.contains('queuedDoubts')) {
           db.createObjectStore('queuedDoubts', { keyPath: 'id' })
@@ -59,21 +75,80 @@ function getDB() {
   return dbPromise
 }
 
-export async function saveBundle(pkg: BundlePackage, sizeKB?: number): Promise<void> {
+export async function saveBundle(
+  pkg: BundlePackage,
+  sizeKB?: number,
+  media?: Record<string, Blob>,
+  captions?: Record<string, CaptionTrack>,
+): Promise<void> {
   try {
     const db = await getDB()
+    const audioCount = media ? Object.keys(media).length : 0
     await db.put('bundles', {
       bundle_id: pkg.manifest.bundle_id,
       addedAt: new Date().toISOString(),
       sizeKB: sizeKB ?? pkg.validation_report.bundle_zip_kb,
+      audioCount,
       pkg,
     })
+    if (media && Object.keys(media).length > 0) {
+      const tx = db.transaction('media', 'readwrite')
+      await Promise.all(
+        Object.entries(media).map(([rel, blob]) =>
+          tx.store.put(blob, `${pkg.manifest.bundle_id}:${rel}`),
+        ),
+      )
+      await tx.done
+    }
+    if (captions && Object.keys(captions).length > 0) {
+      const tx = db.transaction('captions', 'readwrite')
+      await Promise.all(
+        Object.entries(captions).map(([rel, track]) =>
+          tx.store.put(track, `${pkg.manifest.bundle_id}:${rel}`),
+        ),
+      )
+      await tx.done
+    }
   } catch {
     // Ignore storage quota errors in restricted sandboxes
   }
 }
 
-export async function listBundles(): Promise<Array<{ bundle_id: string; addedAt: string; sizeKB: number; pkg: BundlePackage }>> {
+export async function getBundleAudioBlob(
+  bundleId: string,
+  relPath: string,
+): Promise<Blob | null> {
+  if (!bundleId || !relPath) return null
+  try {
+    const db = await getDB()
+    return (await db.get('media', `${bundleId}:${relPath}`)) ?? null
+  } catch {
+    return null
+  }
+}
+
+export async function getBundleCaption(
+  bundleId: string,
+  relPath: string,
+): Promise<CaptionTrack | null> {
+  if (!bundleId || !relPath) return null
+  try {
+    const db = await getDB()
+    return (await db.get('captions', `${bundleId}:${relPath}`)) ?? null
+  } catch {
+    return null
+  }
+}
+
+export async function listBundles(): Promise<
+  Array<{
+    bundle_id: string
+    addedAt: string
+    sizeKB: number
+    audioCount?: number
+    pkg: BundlePackage
+  }>
+> {
   try {
     const db = await getDB()
     return await db.getAll('bundles')
@@ -86,6 +161,20 @@ export async function deleteBundle(bundleId: string): Promise<void> {
   try {
     const db = await getDB()
     await db.delete('bundles', bundleId)
+    const prefix = `${bundleId}:`
+    const mediaTx = db.transaction('media', 'readwrite')
+    const mediaKeys = await mediaTx.store.getAllKeys()
+    await Promise.all(
+      mediaKeys.filter((k) => k.startsWith(prefix)).map((k) => mediaTx.store.delete(k)),
+    )
+    await mediaTx.done
+
+    const capTx = db.transaction('captions', 'readwrite')
+    const capKeys = await capTx.store.getAllKeys()
+    await Promise.all(
+      capKeys.filter((k) => k.startsWith(prefix)).map((k) => capTx.store.delete(k)),
+    )
+    await capTx.done
   } catch {
     // noop
   }
@@ -180,6 +269,8 @@ export async function clearAllOfflineData(): Promise<void> {
     const db = await getDB()
     await Promise.all([
       db.clear('bundles'),
+      db.clear('media'),
+      db.clear('captions'),
       db.clear('queuedDoubts'),
       db.clear('leitner'),
       db.clear('kv'),

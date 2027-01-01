@@ -257,7 +257,9 @@ export function ProgressRevisionView({
               <div style={{ padding: 14, borderRadius: 14, background: 'var(--vc-gold-tint)' }}>
                 <div style={{ fontSize: '0.78rem', color: 'var(--vc-text-muted)' }}>Diagnostic Score</div>
                 <div className="tabular-nums" style={{ fontSize: '1.5rem', fontWeight: 700 }}>
-                  {progress.diagnosticScore !== null ? `${progress.diagnosticScore}/3` : '—'}
+                  {progress.diagnosticScore !== null
+                    ? `${progress.diagnosticScore}/${bundle.lessons.prerequisites.diagnostic_questions.length || 3}`
+                    : '—'}
                 </div>
               </div>
               <div style={{ padding: 14, borderRadius: 14, background: 'var(--vc-blue-tint)' }}>

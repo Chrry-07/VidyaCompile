@@ -4,7 +4,7 @@ import type { BundlePackage } from '../types/bundle'
 // and glossary terms from ../samples/glossary_hi.json
 export const LAWS_OF_MOTION_BUNDLE: BundlePackage = {
   manifest: {
-    bundle_id: 'ncert-phy-11-ch05-laws-of-motion',
+    bundle_id: 'ncert-phy-11-ch04-laws-of-motion',
     schema_version: '2.0.0',
     chapter_title: 'Laws of Motion (गति के नियम)',
     subject: 'Physics',
@@ -13,7 +13,7 @@ export const LAWS_OF_MOTION_BUNDLE: BundlePackage = {
     byoc_notice:
       'Compiled via Bring-Your-Own-Content (BYOC). Contains original transformative explanations, parametric diagrams, and practice items; no raw copyrighted textbook pages.',
     source_attribution:
-      'Aligned with NCERT Class 11 Physics — Chapter 5: Laws of Motion (demo bundle packaged locally)',
+      'Aligned with NCERT Class 11 Physics — Chapter 4: Laws of Motion (built-in sample bundle)',
     glossary: [
       {
         term_en: 'Inertia',

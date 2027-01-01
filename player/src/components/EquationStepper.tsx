@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
 import katex from 'katex'
 import { ChevronLeft, ChevronRight, Volume2 } from 'lucide-react'
-import { speakOfflineDemo } from '../offline/audioSynth'
+import { playBundledOrFallback } from '../offline/audioSynth'
 import type { EquationWalkthrough, WorkedExample } from '../types/bundle'
 
 interface EquationStepperProps {
+  bundleId: string
   equation: EquationWalkthrough
   workedExample?: WorkedExample
   talkBackSafeMute: boolean
@@ -24,6 +25,7 @@ function renderLatex(tex: string): string {
 }
 
 export function EquationStepper({
+  bundleId,
   equation,
   workedExample,
   talkBackSafeMute,
@@ -64,11 +66,16 @@ export function EquationStepper({
             type="button"
             className="vc-btn vc-btn-outline vc-btn-sm"
             onClick={() =>
-              speakOfflineDemo(equation.verbalized_hi, {
-                lang: 'hi-IN',
-                rate: playbackRate,
-                muted: talkBackSafeMute,
-              })
+              void playBundledOrFallback(
+                bundleId,
+                equation.steps[0]?.audio_path,
+                equation.verbalized_hi,
+                {
+                  lang: 'hi-IN',
+                  rate: playbackRate,
+                  muted: talkBackSafeMute,
+                },
+              )
             }
           >
             <Volume2 size={14} />
@@ -109,9 +116,26 @@ export function EquationStepper({
             }}
             dangerouslySetInnerHTML={{ __html: stepHtml }}
           />
-          <p className="hi-text" style={{ fontSize: '0.95rem' }}>
-            {currentStep.explanation_hi}
-          </p>
+          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+            <p className="hi-text" style={{ fontSize: '0.95rem', flex: 1 }}>
+              {currentStep.explanation_hi}
+            </p>
+            <button
+              type="button"
+              className="vc-btn vc-btn-outline vc-btn-sm"
+              onClick={() =>
+                void playBundledOrFallback(
+                  bundleId,
+                  currentStep.audio_path,
+                  currentStep.explanation_hi,
+                  { lang: 'hi-IN', rate: playbackRate, muted: talkBackSafeMute },
+                )
+              }
+            >
+              <Volume2 size={14} />
+              Step Audio
+            </button>
+          </div>
 
           <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 12 }}>
             <button

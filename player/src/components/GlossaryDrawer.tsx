@@ -1,8 +1,10 @@
+import { useEffect } from 'react'
 import { Bookmark, BookMarked, Volume2, X } from 'lucide-react'
-import { speakOfflineDemo } from '../offline/audioSynth'
+import { playBundledOrFallback } from '../offline/audioSynth'
 import type { GlossaryItem } from '../types/bundle'
 
 interface GlossaryDrawerProps {
+  bundleId: string
   term: GlossaryItem | null
   isBookmarked: boolean
   talkBackSafeMute: boolean
@@ -13,6 +15,7 @@ interface GlossaryDrawerProps {
 }
 
 export function GlossaryDrawer({
+  bundleId,
   term,
   isBookmarked,
   talkBackSafeMute,
@@ -21,14 +24,28 @@ export function GlossaryDrawer({
   onClose,
   onOpenFullGlossary,
 }: GlossaryDrawerProps) {
+  useEffect(() => {
+    if (!term) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [term, onClose])
+
   if (!term) return null
 
   const handlePlay = () => {
-    speakOfflineDemo(`${term.term_en}. ${term.phonetic_hi}. ${term.meaning_hi}`, {
-      lang: 'hi-IN',
-      rate: playbackRate,
-      muted: talkBackSafeMute,
-    })
+    void playBundledOrFallback(
+      bundleId,
+      term.audio_path,
+      `${term.term_en}. ${term.phonetic_hi}. ${term.meaning_hi}`,
+      {
+        lang: 'hi-IN',
+        rate: playbackRate,
+        muted: talkBackSafeMute,
+      },
+    )
   }
 
   return (
@@ -117,7 +134,7 @@ export function GlossaryDrawer({
         </div>
 
         <p style={{ marginTop: 12, fontSize: '0.76rem', color: 'var(--vc-text-muted)' }}>
-          Audio uses device speech synthesis when available.
+          Plays bundled Hindi MP3 audio when imported, with device speech synthesis fallback.
         </p>
       </div>
     </div>

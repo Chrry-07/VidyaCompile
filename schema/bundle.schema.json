@@ -17,11 +17,19 @@
         },
         "subject": {
           "default": "Physics",
+          "description": "Any subject, e.g. Physics, Biology, History, CS, Mathematics",
           "title": "Subject",
+          "type": "string"
+        },
+        "grade_level": {
+          "default": "General",
+          "description": "Optional class/level, e.g. Class 11, Undergraduate, Competitive",
+          "title": "Grade Level",
           "type": "string"
         },
         "language": {
           "default": "hi",
+          "description": "Target lesson language: 'hi' (Hindi), 'hi-en' (Hinglish), or 'en' (English)",
           "title": "Language",
           "type": "string"
         },
@@ -35,7 +43,7 @@
           "type": "string"
         },
         "source_attribution": {
-          "default": "Aligned with NCERT Class 11 Physics syllabus (user-supplied chapter)",
+          "default": "Compiled from user-supplied course material (BYOC)",
           "title": "Source Attribution",
           "type": "string"
         },

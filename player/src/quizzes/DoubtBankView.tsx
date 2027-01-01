@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import MiniSearch from 'minisearch'
 import { ChevronDown, ChevronUp, Clock, PlusCircle, Search, Trash2, Volume2 } from 'lucide-react'
-import { speakOfflineDemo } from '../offline/audioSynth'
+import { playBundledOrFallback } from '../offline/audioSynth'
 import type { BundlePackage, QueuedDoubt } from '../types/bundle'
 
 interface DoubtBankViewProps {
@@ -31,8 +31,17 @@ export function DoubtBankView({
     bundle.lessons.doubt_bank[0]?.doubt_id ?? null,
   )
   const [newDoubtText, setNewDoubtText] = useState('')
-  const [newDoubtTopic, setNewDoubtTopic] = useState(bundle.lessons.topics[1]?.topic_id ?? 'topic-02-first-law')
+  const [newDoubtTopic, setNewDoubtTopic] = useState(bundle.lessons.topics[0]?.topic_id ?? '')
   const [savedToast, setSavedToast] = useState(false)
+
+  useEffect(() => {
+    setQuery(initialQuery)
+  }, [initialQuery])
+
+  useEffect(() => {
+    setNewDoubtTopic(bundle.lessons.topics[0]?.topic_id ?? '')
+    setExpandedId(bundle.lessons.doubt_bank[0]?.doubt_id ?? null)
+  }, [bundle.manifest.bundle_id, bundle.lessons.topics, bundle.lessons.doubt_bank])
 
   // Offline fuzzy search index powered by MiniSearch
   const miniSearch = useMemo(() => {
@@ -97,7 +106,7 @@ export function DoubtBankView({
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search: action reaction cancel, mass weight, inertia..."
+            placeholder="Search any concept in Hindi, Hinglish, or English..."
             aria-label="Fuzzy search offline doubts"
           />
           <span className="vc-search-btn" aria-hidden="true">
@@ -182,11 +191,16 @@ export function DoubtBankView({
                           type="button"
                           className="vc-btn vc-btn-outline vc-btn-sm"
                           onClick={() =>
-                            speakOfflineDemo(entry.answer_hi, {
-                              lang: 'hi-IN',
-                              rate: playbackRate,
-                              muted: talkBackSafeMute,
-                            })
+                            void playBundledOrFallback(
+                              bundle.manifest.bundle_id,
+                              entry.audio_path,
+                              entry.answer_hi,
+                              {
+                                lang: bundle.manifest.language === 'hi' ? 'hi-IN' : 'en-IN',
+                                rate: playbackRate,
+                                muted: talkBackSafeMute,
+                              },
+                            )
                           }
                         >
                           <Volume2 size={14} /> Read Aloud

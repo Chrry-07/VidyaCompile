@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   ArrowLeft,
   BookOpen,
@@ -14,13 +14,16 @@ import { AudioBar } from '../components/AudioBar'
 import { EquationStepper } from '../components/EquationStepper'
 import { FbdSvgStepper } from '../components/FbdSvgStepper'
 import { LockedText } from '../components/LockedTermPill'
-import type {
-  AccessibilitySettings,
-  BundlePackage,
-  GlossaryItem,
-  LearningMode,
-  NavRoute,
-  UserProgress,
+import { devanagariToHinglish } from '../offline/transliterate'
+import {
+  LANGUAGE_LABELS,
+  type AccessibilitySettings,
+  type BundlePackage,
+  type GlossaryItem,
+  type LearningMode,
+  type LessonLanguage,
+  type NavRoute,
+  type UserProgress,
 } from '../types/bundle'
 
 interface LessonPlayerViewProps {
@@ -51,22 +54,50 @@ export function LessonPlayerView({
   onNavigate,
 }: LessonPlayerViewProps) {
   const topics = bundle.lessons.topics
-  const topic = topics.find((t) => t.topic_id === activeTopicId) ?? topics[1] ?? topics[0]
+  const topic = topics.find((t) => t.topic_id === activeTopicId) ?? topics[0]
   const topicIdx = topics.findIndex((t) => t.topic_id === topic.topic_id)
   const isCompleted = progress.completedTopics.includes(topic.topic_id)
   const [expandedGroup, setExpandedGroup] = useState(true)
 
+  const bundleLang: LessonLanguage =
+    bundle.manifest.language === 'en' || bundle.manifest.language === 'hi-en'
+      ? bundle.manifest.language
+      : 'hi'
+  const [displayLang, setDisplayLang] = useState<LessonLanguage>(bundleLang)
+
+  useEffect(() => {
+    setDisplayLang(bundleLang)
+  }, [bundle.manifest.bundle_id, bundleLang])
+
   const totalMinutes = topics.reduce((sum, t) => sum + (t.duration_min ?? 8), 0)
-  const explanationText =
+  const rawExplanation =
     mode === 'simplified'
       ? topic.explanations.simplified_hi
       : topic.explanations.exam_ready_hi
+  const explanationText =
+    displayLang === bundleLang
+      ? rawExplanation
+      : displayLang === 'hi-en' && bundleLang === 'hi'
+        ? devanagariToHinglish(rawExplanation)
+        : displayLang === 'en' && bundleLang !== 'en'
+          ? topic.concept_en ||
+            `${topic.title_en}. Key terms: ${topic.explanations.locked_terms_used.join(', ')}. Compile this chapter in English for full native dual-level prose and English audio.`
+          : rawExplanation
+  const isNativeLang = displayLang === bundleLang
+  const activeAudioPath =
+    mode === 'simplified'
+      ? topic.explanations.simplified_audio_path
+      : topic.explanations.exam_ready_audio_path
+  const activeCaptionPath =
+    mode === 'simplified'
+      ? topic.explanations.simplified_caption_path
+      : topic.explanations.exam_ready_caption_path
 
   const nextTopic = topics[topicIdx + 1]
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {/* Breadcrumb + Header + 3 Tinted Badges (matching Screenshot 2 structure) */}
+      {/* Breadcrumb + Header + 3 Tinted Badges */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.8rem', color: 'var(--vc-text-muted)' }}>
           <button
@@ -86,9 +117,9 @@ export function LessonPlayerView({
             <ArrowLeft size={15} /> Dashboard
           </button>
           <span>/</span>
-          <span>Laws of Motion</span>
+          <span>{bundle.manifest.chapter_title}</span>
           <span>/</span>
-          <span style={{ color: 'var(--vc-orange)', fontWeight: 600 }}>{topic.title_en}</span>
+          <span style={{ color: 'var(--vc-orange-dark)', fontWeight: 600 }}>{topic.title_en}</span>
         </div>
 
         <div className="vc-page-head">
@@ -112,32 +143,33 @@ export function LessonPlayerView({
 
       {/* Split Layout: Left Main Content, Right Chapter Navigation */}
       <div className="vc-lesson-split">
-        <main style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {/* Section A: English Concept Box */}
-          <section
-            className="vc-panel"
-            style={{
-              background: 'var(--vc-navy)',
-              color: '#FFFFFF',
-              borderColor: 'var(--vc-navy)',
-              padding: 20,
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-              <span className="vc-pill" style={{ background: 'rgba(255,255,255,0.14)', color: '#FDE68A', borderColor: 'transparent' }}>
-                Textbook Definition
-              </span>
-              <span className="tabular-nums" style={{ fontSize: '0.78rem', color: '#CBD5E1' }}>
-                Topic {String(topicIdx + 1).padStart(2, '0')} / {String(topics.length).padStart(2, '0')}
-              </span>
-            </div>
-            <p style={{ fontFamily: 'var(--vc-font-latin)', fontSize: '1.05rem', lineHeight: 1.55, color: '#F8FAFC' }}>
-              {topic.concept_en ||
-                'Every body continues in its state of rest or uniform motion in a straight line unless compelled by an external unbalanced force.'}
-            </p>
-          </section>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {/* Section A: English Concept Box (only shown if topic provides concept_en) */}
+          {topic.concept_en && (
+            <section
+              className="vc-panel"
+              style={{
+                background: 'var(--vc-navy)',
+                color: '#FFFFFF',
+                borderColor: 'var(--vc-navy)',
+                padding: 20,
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                <span className="vc-pill" style={{ background: 'rgba(255,255,255,0.14)', color: '#FDE68A', borderColor: 'transparent' }}>
+                  Textbook Definition
+                </span>
+                <span className="tabular-nums" style={{ fontSize: '0.78rem', color: '#CBD5E1' }}>
+                  Topic {String(topicIdx + 1).padStart(2, '0')} / {String(topics.length).padStart(2, '0')}
+                </span>
+              </div>
+              <p style={{ fontFamily: 'var(--vc-font-latin)', fontSize: '1.05rem', lineHeight: 1.55, color: '#F8FAFC' }}>
+                {topic.concept_en}
+              </p>
+            </section>
+          )}
 
-          {/* Section B: Hindi Explanation with Tappable Locked English Term Pills + Simplified / Exam-Ready Toggle */}
+          {/* Section B: Explanation with Language Switcher (Hindi / Hinglish / English) + Reading Level Toggle */}
           <section className="vc-panel" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
               <div>
@@ -145,30 +177,77 @@ export function LessonPlayerView({
                   Explanation
                 </h2>
                 <p style={{ fontSize: '0.78rem', color: 'var(--vc-text-muted)' }}>
-                  Tap any underlined English term for its Hindi meaning, pronunciation, and audio.
+                  Tap any underlined key term for its meaning, pronunciation, and audio.
                 </p>
               </div>
-              <div className="vc-segmented" role="group" aria-label="Explanation reading mode">
-                <button
-                  type="button"
-                  className="vc-seg-btn"
-                  data-active={mode === 'simplified'}
-                  onClick={() => onModeChange('simplified')}
-                >
-                  Simplified
-                </button>
-                <button
-                  type="button"
-                  className="vc-seg-btn"
-                  data-active={mode === 'exam_ready'}
-                  onClick={() => onModeChange('exam_ready')}
-                >
-                  Exam-Ready
-                </button>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                <div className="vc-segmented" role="group" aria-label="Lesson language">
+                  {(['hi', 'hi-en', 'en'] as const).map((lng) => (
+                    <button
+                      key={lng}
+                      type="button"
+                      className="vc-seg-btn"
+                      data-active={displayLang === lng}
+                      onClick={() => setDisplayLang(lng)}
+                    >
+                      {LANGUAGE_LABELS[lng]}
+                    </button>
+                  ))}
+                </div>
+                <div className="vc-segmented" role="group" aria-label="Explanation reading mode">
+                  <button
+                    type="button"
+                    className="vc-seg-btn"
+                    data-active={mode === 'simplified'}
+                    onClick={() => onModeChange('simplified')}
+                  >
+                    Simplified
+                  </button>
+                  <button
+                    type="button"
+                    className="vc-seg-btn"
+                    data-active={mode === 'exam_ready'}
+                    onClick={() => onModeChange('exam_ready')}
+                  >
+                    Exam-Ready
+                  </button>
+                </div>
               </div>
             </div>
 
+            {!isNativeLang && (
+              <div
+                style={{
+                  fontSize: '0.78rem',
+                  padding: '8px 12px',
+                  borderRadius: 10,
+                  background: 'var(--vc-gold-tint)',
+                  border: '1px solid var(--vc-gold)',
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 8,
+                }}
+              >
+                <span>
+                  {displayLang === 'hi-en' && bundleLang === 'hi'
+                    ? 'Showing offline Roman-script Hinglish view. Compile natively in Hinglish for natural AI phrasing & Indian English voice.'
+                    : `This bundle was compiled in ${LANGUAGE_LABELS[bundleLang]}. Compile natively in ${LANGUAGE_LABELS[displayLang]} for full dual-level prose & audio.`}
+                </span>
+                <button
+                  type="button"
+                  className="vc-btn vc-btn-navy vc-btn-sm"
+                  style={{ minHeight: 28, padding: '2px 10px', fontSize: '0.74rem' }}
+                  onClick={() => onNavigate('compile')}
+                >
+                  Compile in {LANGUAGE_LABELS[displayLang]}
+                </button>
+              </div>
+            )}
+
             <div
+              lang={displayLang === 'hi' ? 'hi' : 'en'}
               style={{
                 background: 'var(--vc-surface-soft)',
                 borderRadius: 16,
@@ -209,13 +288,17 @@ export function LessonPlayerView({
             </div>
           </section>
 
-          {/* Section C: Audio Player */}
+          {/* Section C: Audio Player (Real bundled Hindi MP3 + WordBoundary captions when available) */}
           <section className="vc-panel" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <h2 style={{ fontSize: '1.06rem', fontWeight: 700 }}>
               Audio & Transcript
             </h2>
             <AudioBar
+              bundleId={bundle.manifest.bundle_id}
               title={`${topic.title_en} (${mode === 'simplified' ? 'Simplified' : 'Exam-Ready'})`}
+              audioPath={activeAudioPath}
+              captionPath={activeCaptionPath}
+              fallbackText={explanationText}
               segments={bundle.lessons.transcript_segments}
               playbackRate={settings.playbackRate}
               onRateChange={(rate) => onUpdateSettings({ playbackRate: rate })}
@@ -235,6 +318,7 @@ export function LessonPlayerView({
                 Equation Walkthrough
               </h2>
               <EquationStepper
+                bundleId={bundle.manifest.bundle_id}
                 equation={topic.equations[0]}
                 workedExample={topic.worked_examples[0]}
                 talkBackSafeMute={settings.talkBackSafeMute}
@@ -250,6 +334,7 @@ export function LessonPlayerView({
                 Free-Body Diagram
               </h2>
               <FbdSvgStepper
+                bundleId={bundle.manifest.bundle_id}
                 diagram={topic.diagrams[0]}
                 talkBackSafeMute={settings.talkBackSafeMute}
                 playbackRate={settings.playbackRate}
@@ -299,7 +384,7 @@ export function LessonPlayerView({
               )}
             </div>
           </div>
-        </main>
+        </div>
 
         {/* Right Chapter & Topic Navigation Accordion */}
         <aside className="vc-panel" style={{ padding: 14, position: 'sticky', top: 16 }}>
@@ -320,7 +405,7 @@ export function LessonPlayerView({
               textAlign: 'left',
             }}
           >
-            <span>01. Laws of Motion</span>
+            <span className="hi-text">{bundle.manifest.chapter_title}</span>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.78rem', color: 'var(--vc-text-muted)' }}>
               <span className="tabular-nums">{totalMinutes}m</span>
               {expandedGroup ? <ChevronUp size={16} /> : <ChevronDown size={16} />}

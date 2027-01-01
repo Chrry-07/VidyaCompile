@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   AlertTriangle,
   Award,
@@ -7,7 +7,7 @@ import {
   Volume2,
 } from 'lucide-react'
 import { LockedText } from '../components/LockedTermPill'
-import { speakOfflineDemo } from '../offline/audioSynth'
+import { playBundledOrFallback, stopOfflineSpeech } from '../offline/audioSynth'
 import type { BundlePackage, GlossaryItem } from '../types/bundle'
 
 interface MasteryEngineViewProps {
@@ -27,7 +27,6 @@ export function MasteryEngineView({
   onRecordAttempt,
   onSelectGlossaryTerm,
 }: MasteryEngineViewProps) {
-  // Gather all diagnostic questions across topics
   const allQuizzes = bundle.lessons.topics.flatMap((t) =>
     t.diagnostic_quizzes.map((q) => ({ topicTitle: t.title_en, quiz: q })),
   )
@@ -37,8 +36,24 @@ export function MasteryEngineView({
   const [pickedKey, setPickedKey] = useState<'A' | 'B' | 'C' | 'D' | null>(null)
   const [inRecovery, setInRecovery] = useState(false)
   const [verifyPicked, setVerifyPicked] = useState<'A' | 'B' | 'C' | 'D' | null>(null)
+  const [verifyRecorded, setVerifyRecorded] = useState(false)
   const [masteryVerified, setMasteryVerified] = useState(false)
   const [syncedFlash, setSyncedFlash] = useState(false)
+
+  useEffect(() => {
+    setQuizIdx(0)
+    setPickedKey(null)
+    setInRecovery(false)
+    setVerifyPicked(null)
+    setVerifyRecorded(false)
+    setMasteryVerified(false)
+    setSyncedFlash(false)
+    stopOfflineSpeech()
+  }, [bundle.manifest.bundle_id])
+
+  useEffect(() => {
+    return () => stopOfflineSpeech()
+  }, [])
 
   if (!current) {
     return (
@@ -49,13 +64,20 @@ export function MasteryEngineView({
   }
 
   const { quiz } = current
-  const remediation = Object.values(quiz.remediations)[0]
+  const pickedOption = pickedKey ? quiz.options.find((o) => o.key === pickedKey) : null
+  // CRITICAL: Look up the exact misconception remediation mapped to the student's chosen wrong option
+  const remediation =
+    pickedOption && !pickedOption.is_correct && pickedOption.misconception_id
+      ? quiz.remediations[pickedOption.misconception_id] ?? Object.values(quiz.remediations)[0]
+      : undefined
 
   const resetForQuiz = (nextIdx: number) => {
+    stopOfflineSpeech()
     setQuizIdx(nextIdx)
     setPickedKey(null)
     setInRecovery(false)
     setVerifyPicked(null)
+    setVerifyRecorded(false)
     setMasteryVerified(false)
     setSyncedFlash(false)
   }
@@ -75,25 +97,41 @@ export function MasteryEngineView({
   }
 
   const handleVerifyPick = (key: 'A' | 'B' | 'C' | 'D') => {
-    if (!remediation) return
+    if (!remediation || masteryVerified) return
     setVerifyPicked(key)
-    if (key === remediation.verification_question.correct_key) {
+    const isRight = key === remediation.verification_question.correct_key
+    if (isRight) {
       setMasteryVerified(true)
-      onRecordAttempt(quiz.question_id, true, true)
+      if (!verifyRecorded) {
+        setVerifyRecorded(true)
+        onRecordAttempt(quiz.question_id, true, true)
+      }
+    } else if (!verifyRecorded) {
+      setVerifyRecorded(true)
+      onRecordAttempt(quiz.question_id, false, false)
     }
   }
 
   const handlePlayRemediation = () => {
     if (!remediation) return
     setSyncedFlash(true)
-    speakOfflineDemo(remediation.simpler_explanation_hi, {
-      lang: 'hi-IN',
-      rate: playbackRate,
-      muted: talkBackSafeMute,
-      onEnd: () => setSyncedFlash(false),
-    })
-    window.setTimeout(() => setSyncedFlash(false), 3800)
+    void playBundledOrFallback(
+      bundle.manifest.bundle_id,
+      remediation.audio_path,
+      remediation.simpler_explanation_hi,
+      {
+        lang: 'hi-IN',
+        rate: playbackRate,
+        muted: talkBackSafeMute,
+        onEnd: () => setSyncedFlash(false),
+      },
+    )
   }
+
+  const showImpetusSvg =
+    remediation?.misconception_id?.toLowerCase().includes('impetus')
+  const showCancelSvg =
+    remediation?.misconception_id?.toLowerCase().includes('cancel')
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18, maxWidth: 880 }}>
@@ -101,7 +139,7 @@ export function MasteryEngineView({
         <div>
           <h1 className="vc-page-title">Concept Check</h1>
           <p className="vc-page-sub">
-            Test your understanding with step-by-step explanations and a quick follow-up question.
+            Misconception-to-Mastery: each wrong option routes to a tailored diagnosis, simpler Hindi explanation, and paired verification question.
           </p>
         </div>
         <div className="vc-tabs">
@@ -126,11 +164,16 @@ export function MasteryEngineView({
       <section className="vc-panel" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
           <span className="vc-pill vc-pill-blue">{current.topicTitle}</span>
-          {masteredQuizIds.includes(quiz.question_id) && (
-            <span className="vc-pill vc-pill-emerald">
-              <CheckCircle2 size={13} /> Mastery Verified
-            </span>
-          )}
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {quiz.sympy_verified && (
+              <span className="vc-pill vc-pill-emerald">SymPy Verified</span>
+            )}
+            {masteredQuizIds.includes(quiz.question_id) && (
+              <span className="vc-pill vc-pill-emerald">
+                <CheckCircle2 size={13} /> Mastery Verified
+              </span>
+            )}
+          </div>
         </div>
 
         <h2 className="hi-text" style={{ fontSize: '1.16rem', fontWeight: 700, lineHeight: 1.55 }}>
@@ -192,18 +235,18 @@ export function MasteryEngineView({
 
         {!pickedKey && (
           <p style={{ fontSize: '0.8rem', color: 'var(--vc-text-muted)' }}>
-            Choose the option you think is best — we will walk through the concept step by step.
+            Choose the option you think is best — if you miss it, we diagnose the exact misconception and guide you through a recovery check.
           </p>
         )}
       </section>
 
-      {/* Structured 4-Step Recovery Card (shown on misconception) */}
+      {/* Structured 4-Step Recovery Card (matched specifically to the chosen wrong option) */}
       {inRecovery && remediation && (
         <section
           aria-live="polite"
           style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
         >
-          {/* Step 1: Named Misconception (Gold Border — Gentle, Non-Punishing) */}
+          {/* Step 1: Named Misconception */}
           <div
             className="vc-panel"
             style={{
@@ -214,10 +257,10 @@ export function MasteryEngineView({
               alignItems: 'flex-start',
             }}
           >
-            <AlertTriangle size={22} color="#B47812" style={{ flexShrink: 0, marginTop: 2 }} />
+            <AlertTriangle size={22} color="#7C5200" style={{ flexShrink: 0, marginTop: 2 }} />
             <div>
               <span className="vc-pill vc-pill-gold" style={{ marginBottom: 6 }}>
-                Step 1 of 4 • Common Intuition
+                Step 1 of 4 • Option {pickedKey} Diagnosis ({remediation.misconception_id})
               </span>
               <h3 style={{ fontSize: '1.08rem', fontWeight: 700 }}>
                 {remediation.diagnosis_label_en}
@@ -228,7 +271,7 @@ export function MasteryEngineView({
             </div>
           </div>
 
-          {/* Step 2: Simpler Hindi Explanation + Audio/Synced Highlight */}
+          {/* Step 2: Simpler Hindi Explanation + Real Bundled Audio */}
           <div
             className="vc-panel"
             style={{
@@ -261,44 +304,47 @@ export function MasteryEngineView({
             </div>
           </div>
 
-          {/* Step 3: Micro Worked Example + Simple SVG Visual */}
+          {/* Step 3: Micro Worked Example (+ Contextual SVG only when relevant) */}
           <div className="vc-panel" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <span className="vc-pill" style={{ alignSelf: 'flex-start' }}>
-              Step 3 of 4 • Example & Visual
+              Step 3 of 4 • Micro Worked Example
             </span>
             <p className="hi-text" style={{ fontSize: '0.96rem' }}>
               {remediation.micro_worked_example_hi}
             </p>
-            <div className="vc-svg-stage" style={{ padding: 10 }}>
-              {quizIdx === 0 ? (
+            {showImpetusSvg && (
+              <div className="vc-svg-stage" style={{ padding: 10 }}>
                 <svg viewBox="0 0 460 120" role="img" aria-label="Puck gliding smoothly on frictionless ice at constant velocity">
                   <title>Frictionless ice puck</title>
                   <desc>A puck pushed once glides on frictionless ice with uniform velocity v and zero net force.</desc>
                   <rect x="20" y="84" width="420" height="12" rx="6" fill="#DCE8F9" stroke="#3D6DB5" strokeWidth="1.5" />
-                  <text x="230" y="112" textAnchor="middle" fill="#3D6DB5" fontSize="11" fontWeight="600">
+                  <text x="230" y="112" textAnchor="middle" fill="#255399" fontSize="11" fontWeight="600">
                     Frictionless Ice (Friction f ≈ 0, Net Force = 0)
                   </text>
                   <circle cx="95" cy="70" r="14" fill="#E7B053" opacity="0.45" />
-                  <path d="M118 70 L280 70" stroke="#059669" strokeWidth="2.5" strokeDasharray="6 6" />
+                  <path d="M118 70 L280 70" stroke="#047857" strokeWidth="2.5" strokeDasharray="6 6" />
                   <rect x="286" y="56" width="54" height="28" rx="9" fill="#272C42" />
                   <text x="313" y="74" textAnchor="middle" fill="#FFFFFF" fontSize="11" fontWeight="700">Puck</text>
-                  <line x1="344" y1="70" x2="404" y2="70" stroke="#F36E2B" strokeWidth="3.5" />
-                  <polygon points="404,64 418,70 404,76" fill="#F36E2B" />
-                  <text x="378" y="58" textAnchor="middle" fill="#F36E2B" fontSize="11" fontWeight="700">v = const</text>
+                  <line x1="344" y1="70" x2="404" y2="70" stroke="#C2410C" strokeWidth="3.5" />
+                  <polygon points="404,64 418,70 404,76" fill="#C2410C" />
+                  <text x="378" y="58" textAnchor="middle" fill="#C2410C" fontSize="11" fontWeight="700">v = const</text>
                 </svg>
-              ) : (
+              </div>
+            )}
+            {showCancelSvg && (
+              <div className="vc-svg-stage" style={{ padding: 10 }}>
                 <svg viewBox="0 0 460 120" role="img" aria-label="Action and reaction on rocket and exhaust gases">
                   <title>Rocket action and reaction pair</title>
                   <desc>Rocket pushes exhaust gases down (Action on gas) and gases push rocket up (Reaction on rocket).</desc>
                   <rect x="195" y="20" width="70" height="46" rx="14" fill="#272C42" />
                   <text x="230" y="48" textAnchor="middle" fill="#FFFFFF" fontSize="12" fontWeight="700">Rocket</text>
-                  <line x1="230" y1="20" x2="230" y2="2" stroke="#059669" strokeWidth="4" />
-                  <text x="318" y="28" fill="#059669" fontSize="11" fontWeight="700">Reaction ↑ (on Rocket)</text>
-                  <line x1="230" y1="68" x2="230" y2="108" stroke="#F36E2B" strokeWidth="4" />
-                  <text x="318" y="96" fill="#F36E2B" fontSize="11" fontWeight="700">Action ↓ (on Gas)</text>
+                  <line x1="230" y1="20" x2="230" y2="2" stroke="#047857" strokeWidth="4" />
+                  <text x="318" y="28" fill="#047857" fontSize="11" fontWeight="700">Reaction ↑ (on Rocket)</text>
+                  <line x1="230" y1="68" x2="230" y2="108" stroke="#C2410C" strokeWidth="4" />
+                  <text x="318" y="96" fill="#C2410C" fontSize="11" fontWeight="700">Action ↓ (on Gas)</text>
                 </svg>
-              )}
-            </div>
+              </div>
+            )}
           </div>
 
           {/* Step 4: Paired Isomorphic Verification Question */}
@@ -312,9 +358,14 @@ export function MasteryEngineView({
               gap: 12,
             }}
           >
-            <span className={`vc-pill ${masteryVerified ? 'vc-pill-emerald' : 'vc-pill-navy'}`} style={{ alignSelf: 'flex-start' }}>
-              Step 4 of 4 • Quick Verification
-            </span>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+              <span className={`vc-pill ${masteryVerified ? 'vc-pill-emerald' : 'vc-pill-navy'}`}>
+                Step 4 of 4 • Paired Verification Check
+              </span>
+              {remediation.verification_question.sympy_verified && (
+                <span className="vc-pill vc-pill-emerald">SymPy Verified</span>
+              )}
+            </div>
             <h3 className="hi-text" style={{ fontSize: '1.05rem', fontWeight: 700 }}>
               {remediation.verification_question.prompt_hi}
             </h3>
@@ -326,6 +377,7 @@ export function MasteryEngineView({
                   <button
                     key={key}
                     type="button"
+                    disabled={masteryVerified}
                     onClick={() => handleVerifyPick(key)}
                     style={{
                       textAlign: 'left',
@@ -353,8 +405,8 @@ export function MasteryEngineView({
               })}
             </div>
             {verifyPicked && verifyPicked !== remediation.verification_question.correct_key && (
-              <p className="hi-text" style={{ color: '#9A6700', fontWeight: 600 }}>
-                फिर से सोचें: बिना External Force के वस्तु की speed न घटती है न बढ़ती है — एक बार फिर चुनें!
+              <p className="hi-text" style={{ color: '#7C5200', fontWeight: 600 }}>
+                फिर से सोचें! ऊपर दिए गए मिनी उदाहरण को एक बार फिर देखें और सही विकल्प चुनें।
               </p>
             )}
           </div>
@@ -381,7 +433,7 @@ export function MasteryEngineView({
                 width: 48,
                 height: 48,
                 borderRadius: '50%',
-                background: 'var(--vc-emerald)',
+                background: 'var(--vc-emerald-btn, #047857)',
                 color: '#FFFFFF',
                 display: 'inline-flex',
                 alignItems: 'center',

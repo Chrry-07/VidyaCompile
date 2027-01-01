@@ -112,6 +112,21 @@ def _validate_topic_json(raw: Dict[str, Any]) -> None:
     """Raise ContentError rather than ship a wrong or placeholder quiz."""
     _text(raw, "simplified_hi")
     _text(raw, "exam_ready_hi")
+    combined_expl = f"{raw['simplified_hi']}\n{raw['exam_ready_hi']}"
+    declared_terms = raw.get("locked_terms_used")
+    if isinstance(declared_terms, list):
+        missing_terms = [
+            str(t).strip()
+            for t in declared_terms
+            if str(t).strip()
+            and not re.search(
+                r"(?<![A-Za-z])" + re.escape(str(t).strip()) + r"(?![A-Za-z])",
+                combined_expl,
+                re.IGNORECASE,
+            )
+        ]
+        if missing_terms:
+            raise ContentError(f"locked_terms_used missing verbatim in explanations: {missing_terms}")
 
     example = raw.get("worked_example")
     if isinstance(example, dict) and example.get("problem_hi"):
@@ -169,73 +184,136 @@ def _fallback_mathml(latex: str) -> str:
     return f'<math xmlns="http://www.w3.org/1998/Math/MathML"><mtext>{escaped}</mtext></math>'
 
 
+LANGUAGE_PROFILES: Dict[str, Dict[str, str]] = {
+    "hi": {
+        "label": "Hindi (Devanagari + Locked English exam terms)",
+        "voice": "hi-IN-SwaraNeural",
+        "style_rule": (
+            "Write natural, conversational spoken Hindi in Devanagari script (polite 'आप' form). "
+            "Keep exam-critical English terms written in English script inside your Hindi sentences."
+        ),
+        "simple_desc": "4-6 short sentences (~10-15 words each) in spoken Hindi (Devanagari) with an everyday Indian analogy and locked English terms",
+        "exam_desc": "3-5 exam-ready sentences in Hindi (Devanagari) keeping locked English exam terms",
+    },
+    "hi-en": {
+        "label": "Hinglish (Roman Hindi + English)",
+        "voice": "en-IN-NeerjaNeural",
+        "style_rule": (
+            "Write natural, everyday Hinglish in Roman script (polite 'aap' form, e.g. 'Socho aap ek bus mein khade ho...'). "
+            "Keep technical/exam-critical English terms exact and clear. Avoid Devanagari script."
+        ),
+        "simple_desc": "4-6 short sentences (~10-15 words each) in friendly Roman-script Hinglish with an everyday Indian analogy and locked English terms",
+        "exam_desc": "3-5 structured exam-ready sentences in clear Roman-script Hinglish keeping exact English keywords",
+    },
+    "en": {
+        "label": "English (Plain + Exam-Ready)",
+        "voice": "en-IN-NeerjaNeural",
+        "style_rule": (
+            "Write clear, inclusive English suited for first-generation and multilingual Indian learners. "
+            "Keep key technical/exam terms consistent across both reading modes."
+        ),
+        "simple_desc": "4-6 short, plain-English sentences (~10-14 words each) using an everyday Indian analogy and clear key terms",
+        "exam_desc": "3-5 structured exam-ready sentences in crisp academic English using key terminology",
+    },
+}
+
+
+def get_voice_for_language(language: str) -> str:
+    return LANGUAGE_PROFILES.get(language, LANGUAGE_PROFILES["hi"])["voice"]
+
+
+def load_glossary_for_subject(subject: str, glossary_path: Optional[Path] = None) -> List[GlossaryItem]:
+    """Use the reviewed Physics glossary for Physics; return [] for other subjects so the LLM generates topic-specific terms."""
+    if glossary_path is not None:
+        return load_glossary(glossary_path)
+    if subject.strip().lower() in ("physics", "ncert physics", "class 11 physics"):
+        return load_glossary(DEFAULT_GLOSSARY_PATH)
+    return []
+
+
 # ---------------------------------------------------------------------------
 # 1. Compile One Topic Chunk -> Validated Topic + TTS Jobs
 # ---------------------------------------------------------------------------
-TOPIC_SYSTEM_PROMPT = """You are VidyaCompile, an expert Class 11 Indian Physics teacher compiling offline Hindi-English study bundles for regional-medium students.
+TOPIC_SYSTEM_PROMPT = """You are VidyaCompile, an expert Indian {subject} teacher ({grade_level}) compiling offline {lang_label} study bundles for diverse learners.
 
 STRICT PEDAGOGICAL & FORMATTING RULES:
-1. Language: Write natural, conversational spoken Hindi in Devanagari script (polite 'आप' form).
-2. TERMINOLOGY LOCK: NEVER translate these exam-critical English terms into formal Hindi. Keep them written in English script inside your Hindi sentences:
+1. Language: {style_rule}
+2. TERMINOLOGY LOCK: Keep these key technical/exam terms written verbatim in English script inside your explanations:
    {locked_terms}
-3. BYOC ORIGINALITY: Write original explanations, original numerical examples, and original quiz questions. Do NOT copy raw textbook paragraphs verbatim.
+3. BYOC ORIGINALITY: Write original explanations, original examples, and original quiz questions. Do NOT copy raw textbook paragraphs verbatim.
 4. Calibrated Reading Levels:
-   - `simplified_hi`: Short sentences (~10–15 words each), everyday Indian analogy (bus, cricket, bicycle, tug-of-war).
-   - `exam_ready_hi`: Structured board-exam style explanation using precise locked English keywords.
-5. Parametric Diagram: Do NOT write raw SVG. Output ONLY `template_type` (one of: "horizontal_block", "inclined_plane", "pulley", "force_vectors") and numeric `params`.
-6. SymPy Verifiable Math: Every numerical worked example, numerical diagnostic quiz, and numerical verification question MUST include a valid Python/SymPy arithmetic expression in `sympy_expression` (e.g. "(20 - 8) / 4") whose numeric result matches the correct answer. For purely conceptual questions, set `sympy_expression` to null.
-7. Misconception-to-Mastery: In `diagnostic_quizzes`, EVERY wrong option (is_correct=false) MUST have a unique snake_case `misconception_id` that exists as a key inside `remediations`, with a simpler Hindi remediation, a micro worked example, and a paired isomorphic `verification_question` (same concept, new numbers/scenario).
+   - `simplified_hi`: Short sentences (~10–15 words each), everyday relatable Indian analogy.
+   - `exam_ready_hi`: Structured exam-ready explanation using precise key English terms.
+5. Equations & Diagrams:
+   - Include `equation` ONLY when the topic genuinely contains a formula/equation (set to null for purely descriptive topics like History/Literature/Biology theory).
+   - For Physics force/motion topics, include `diagram` with `template_type` ("horizontal_block", "inclined_plane", "pulley", "force_vectors") and numeric `params`. For all other subjects/topics where a force diagram does not apply, set `diagram` to null.
+6. SymPy Verifiable Math: Every numerical worked example, numerical diagnostic quiz, and numerical verification question MUST include a valid Python/SymPy arithmetic expression in `sympy_expression` (e.g. "(20 - 8) / 4") whose numeric result matches the correct answer. For purely conceptual/non-numerical questions, set `sympy_expression` to null.
+7. Misconception-to-Mastery: In `diagnostic_quiz`, EVERY wrong option (is_correct=false) MUST have a unique snake_case `misconception_id` that exists as a key inside `remediations`, with a simpler remediation, a micro worked example, and a paired isomorphic `verification_question`.
 
+Note: JSON field names keep the `*_hi` suffix for schema compatibility even when compiling in Hinglish (`hi-en`) or English (`en`) — write the VALUES in the requested target language ({lang_label})!
 Return ONLY a valid JSON object matching the exact structure requested by the user."""
 
 
 def compile_topic_chunk(
     chunk: ExtractedTopicChunk,
     locked_terms: List[str],
+    subject: str = "Physics",
+    language: str = "hi",
+    grade_level: str = "General",
 ) -> Tuple[Topic, List[Dict[str, Any]]]:
     """Compile one PDF topic chunk into a Pydantic-validated Topic + audio job specs."""
-    system_prompt = TOPIC_SYSTEM_PROMPT.format(locked_terms=", ".join(locked_terms))
+    profile = LANGUAGE_PROFILES.get(language, LANGUAGE_PROFILES["hi"])
+    terms_prompt = (
+        ", ".join(locked_terms)
+        if locked_terms
+        else "(extract 4-6 key technical/exam terms from this section and keep them exact in English)"
+    )
+    system_prompt = TOPIC_SYSTEM_PROMPT.format(
+        subject=subject,
+        grade_level=grade_level,
+        lang_label=profile["label"],
+        style_rule=profile["style_rule"],
+        locked_terms=terms_prompt,
+    )
 
-    user_prompt = f"""Compile this Physics section into ONE complete VidyaCompile Topic JSON object.
+    is_physics = "physics" in subject.lower()
+    diagram_instruction = (
+        '{\n    "template_type": "horizontal_block",\n    "title_hi": "Diagram title",\n    "params": {"mass_kg": 4, "force_right_n": 20, "force_left_n": 8, "friction_n": 0},\n    "steps": [\n      {"step_number": 1, "highlight_element_id": "block", "label_hi": "...", "explanation_hi": "..."},\n      {"step_number": 2, "highlight_element_id": "force-right", "label_hi": "...", "explanation_hi": "..."},\n      {"step_number": 3, "highlight_element_id": "force-net", "label_hi": "...", "explanation_hi": "..."}\n    ]\n  }'
+        if is_physics
+        else "null"
+    )
+
+    user_prompt = f"""Compile this {subject} ({grade_level}) section into ONE complete VidyaCompile Topic JSON object in {profile["label"]}.
 
 SECTION HEADING: {chunk.heading}
 TOPIC ID: {chunk.chunk_id}
 
-SOURCE NOTES (for conceptual accuracy only — rewrite originally in Hindi-English):
+SOURCE NOTES (for conceptual accuracy only — rewrite originally in {profile["label"]}):
 {chunk.raw_text}
 
 Return a single JSON object with these EXACT keys:
 {{
   "title_en": "Short English topic title",
-  "title_hi": "Hindi-English topic title keeping key English terms",
-  "simplified_hi": "4-6 short sentences (~10-15 words each) in spoken Hindi with an everyday analogy and locked English terms",
-  "exam_ready_hi": "3-5 exam-ready sentences in Hindi keeping locked English exam terms",
-  "locked_terms_used": ["Inertia", "Net Force"],
+  "title_hi": "Topic title in {profile["label"]} keeping key English terms",
+  "simplified_hi": "{profile["simple_desc"]}",
+  "exam_ready_hi": "{profile["exam_desc"]}",
+  "locked_terms_used": ["KeyTerm1", "KeyTerm2"],
   "equation": {{
     "latex": "F_{{\\\\text{{net}}}} = m \\\\cdot a",
     "mathml": "<math xmlns='http://www.w3.org/1998/Math/MathML'><msub><mi>F</mi><mtext>net</mtext></msub><mo>=</mo><mi>m</mi><mi>a</mi></math>",
-    "verbalized_hi": "Plain spoken Hindi pronunciation of the equation (no LaTeX symbols)",
+    "verbalized_hi": "Plain spoken form of the equation (no LaTeX symbols)",
     "steps": [
       {{"step_number": 1, "expression_latex": "...", "explanation_hi": "..."}},
       {{"step_number": 2, "expression_latex": "...", "explanation_hi": "..."}}
     ]
   }},
-  "diagram": {{
-    "template_type": "horizontal_block",
-    "title_hi": "Hindi-English diagram title",
-    "params": {{"mass_kg": 4, "force_right_n": 20, "force_left_n": 8, "friction_n": 0}},
-    "steps": [
-      {{"step_number": 1, "highlight_element_id": "block", "label_hi": "...", "explanation_hi": "..."}},
-      {{"step_number": 2, "highlight_element_id": "force-right", "label_hi": "...", "explanation_hi": "..."}},
-      {{"step_number": 3, "highlight_element_id": "force-net", "label_hi": "...", "explanation_hi": "..."}}
-    ]
-  }},
+  "diagram": {diagram_instruction},
   "worked_example": {{
-    "problem_hi": "Original numerical problem in Hindi-English",
-    "given_values": {{"m": "4 kg", "F1": "20 N", "F2": "8 N"}},
+    "problem_hi": "Original numerical or scenario example in {profile["label"]}",
+    "given_values": {{"key": "value"}},
     "solution_steps_hi": ["Step 1: ...", "Step 2: ...", "Step 3: ..."],
-    "final_answer": "3 m/s²",
-    "sympy_expression": "(20 - 8) / 4"
+    "final_answer": "Clear final answer",
+    "sympy_expression": null
   }},
   "diagnostic_quiz": {{
     "prompt_hi": "Original numerical or conceptual MCQ in Hindi-English",
@@ -502,13 +580,14 @@ Make sure EVERY wrong option's `misconception_id` has a complete entry in `remed
 # ---------------------------------------------------------------------------
 # 2. Compile Chapter Extras (Prerequisites, Summary, Flashcards, Doubts, Transcript)
 # ---------------------------------------------------------------------------
-EXTRAS_SYSTEM_PROMPT = """You are VidyaCompile, building the adaptive wrap-around study kit for an offline Hindi-English Class 11 Physics chapter bundle.
+EXTRAS_SYSTEM_PROMPT = """You are VidyaCompile, building the adaptive wrap-around study kit for an offline {lang_label} {subject} ({grade_level}) chapter bundle.
 
 STRICT RULES:
-1. Write natural spoken Hindi in Devanagari (polite 'आप' form).
-2. TERMINOLOGY LOCK: Keep these English exam terms in English script: {locked_terms}.
-3. Every Doubt Bank entry must include BOTH Hindi and English search keywords so offline Fuse.js search finds it whether a student searches in English or Hindi.
-4. Return ONLY valid JSON."""
+1. Language: {style_rule}
+2. TERMINOLOGY LOCK: Keep these key English technical terms in English script: {locked_terms}.
+3. Every Doubt Bank entry must include BOTH English and target-language search keywords so offline search finds it regardless of how a learner searches.
+4. Note: JSON field names keep the `*_hi` suffix for schema compatibility even for Hinglish (`hi-en`) or English (`en`).
+5. Return ONLY valid JSON."""
 
 
 def compile_chapter_extras(
@@ -516,16 +595,33 @@ def compile_chapter_extras(
     topics: List[Topic],
     locked_terms: List[str],
     raw_transcripts: List[RawTranscriptSegment],
+    subject: str = "Physics",
+    language: str = "hi",
+    grade_level: str = "General",
+    generate_glossary: bool = False,
 ) -> Tuple[
     PrerequisiteModule,
     ChapterSummary,
     List[Flashcard],
     List[DoubtEntry],
     List[TranscriptSegment],
+    List[GlossaryItem],
     List[Dict[str, Any]],
 ]:
-    """Generate chapter-wide prerequisites, summary, flashcards, doubt bank, and Hindi transcripts."""
-    system_prompt = EXTRAS_SYSTEM_PROMPT.format(locked_terms=", ".join(locked_terms))
+    """Generate chapter-wide prerequisites, summary, flashcards, doubt bank, optional dynamic glossary, and transcripts."""
+    profile = LANGUAGE_PROFILES.get(language, LANGUAGE_PROFILES["hi"])
+    terms_prompt = (
+        ", ".join(locked_terms)
+        if locked_terms
+        else "(use the exact key English technical terms from the topics)"
+    )
+    system_prompt = EXTRAS_SYSTEM_PROMPT.format(
+        lang_label=profile["label"],
+        subject=subject,
+        grade_level=grade_level,
+        style_rule=profile["style_rule"],
+        locked_terms=terms_prompt,
+    )
 
     topic_overview = "\n".join(
         f"- [{t.topic_id}] {t.title_en}: {t.explanations.exam_ready_hi[:260]}"
@@ -548,12 +644,20 @@ def compile_chapter_extras(
         else "[]"
     )
 
-    user_prompt = f"""Chapter: {chapter_title}
+    glossary_schema = (
+        ',\n  "glossary": [\n    {{"term_en": "KeyTerm", "meaning_hi": "Short meaning in target language", "phonetic_en": "KEE-turm", "phonetic_hi": "pronunciation guide"}}\n  ]'
+        if generate_glossary
+        else ""
+    )
+
+    user_prompt = f"""Subject: {subject} ({grade_level})
+Target Language: {profile["label"]}
+Chapter: {chapter_title}
 
 Compiled Topics:
 {topic_overview}
 
-Optional Raw Lecture Transcript Segments (translate each to Hindi-English keeping locked terms if non-empty):
+Optional Raw Lecture Transcript Segments (translate each to {profile["label"]} keeping locked terms if non-empty):
 {transcript_block}
 
 Return a single JSON object with these EXACT keys:
@@ -562,17 +666,17 @@ Return a single JSON object with these EXACT keys:
     "diagnostic_questions": [
       {{
         "question_id": "pre_q1",
-        "prompt_hi": "Basic prerequisite MCQ testing prior knowledge",
+        "prompt_hi": "Basic prerequisite MCQ testing prior knowledge in {profile["label"]}",
         "options": {{"A": "...", "B": "...", "C": "...", "D": "..."}},
         "correct_key": "A",
-        "explanation_hi": "1-line Hindi explanation"
+        "explanation_hi": "1-line explanation"
       }}
     ],
     "refresher_cards": [
       {{
         "card_id": "ref_1",
         "title_hi": "Short title",
-        "body_hi": "2-sentence quick refresher in Hindi-English",
+        "body_hi": "2-sentence quick refresher",
         "key_takeaway_hi": "1 bold takeaway line"
       }}
     ]
@@ -580,18 +684,18 @@ Return a single JSON object with these EXACT keys:
   "summary": {{
     "one_screen_points_hi": ["Bullet 1", "Bullet 2", "Bullet 3", "Bullet 4"],
     "formula_sheet": [
-      {{"name_en": "Newton's Second Law", "latex": "F_{{\\\\text{{net}}}} = m \\\\cdot a", "meaning_hi": "..."}}
+      {{"name_en": "Key Principle or Formula", "latex": "x = y", "meaning_hi": "..."}}
     ]
   }},
   "flashcards": [
-    {{"card_id": "fc_1", "front_hi": "Quick active-recall question", "back_hi": "Concise answer", "locked_terms": ["Inertia"]}}
+    {{"card_id": "fc_1", "front_hi": "Quick active-recall question", "back_hi": "Concise answer", "locked_terms": ["KeyTerm"]}}
   ],
   "doubt_bank": [
     {{
       "doubt_id": "doubt_1",
-      "question_hi": "Common 'Wait, why...?' student doubt in Hindi-English",
-      "keywords": ["inertia", "force", "moving", "बल", "इनर्शिया"],
-      "answer_hi": "Clear 2-sentence answer in Hindi-English",
+      "question_hi": "Common 'Wait, why...?' student doubt",
+      "keywords": ["english", "keyword", "target_language_keyword"],
+      "answer_hi": "Clear 2-sentence answer",
       "related_topic_id": "{topics[0].topic_id if topics else 'topic_1'}"
     }}
   ],
@@ -601,10 +705,10 @@ Return a single JSON object with these EXACT keys:
       "start_sec": 0.0,
       "end_sec": 12.0,
       "text_original": "...",
-      "text_hi": "Natural Hindi-English translation keeping locked English terms",
-      "key_concept": "Inertia"
+      "text_hi": "Natural translation in {profile["label"]} keeping locked English terms",
+      "key_concept": "KeyTerm"
     }}
-  ]
+  ]{glossary_schema}
 }}
 
 Counts required:
@@ -615,12 +719,26 @@ Counts required:
 - If raw transcript segments were empty, return `"transcript_segments": []`."""
 
     def _validate(data: Dict[str, Any]) -> None:
-        questions = data["prerequisites"]["diagnostic_questions"]
-        if len(questions) < 3:
+        pre = data.get("prerequisites")
+        if not isinstance(pre, dict):
+            raise ContentError("missing prerequisites object")
+        questions = pre.get("diagnostic_questions")
+        if not isinstance(questions, list) or len(questions) < 3:
             raise ContentError("need 3 prerequisite questions")
         for question in questions[:3]:
             _text(question, "prompt_hi")
             _strict_options(question.get("options"), question.get("correct_key"))
+        if not pre.get("refresher_cards"):
+            raise ContentError("need at least 1 refresher card")
+        summary = data.get("summary")
+        if not isinstance(summary, dict) or not summary.get("one_screen_points_hi"):
+            raise ContentError("summary.one_screen_points_hi cannot be empty")
+        if not summary.get("formula_sheet"):
+            raise ContentError("summary.formula_sheet cannot be empty")
+        if not data.get("flashcards"):
+            raise ContentError("need at least 1 flashcard")
+        if not data.get("doubt_bank"):
+            raise ContentError("need at least 1 doubt_bank entry")
 
     raw, _ = _call_validated(system_prompt, user_prompt, _validate)
     tts_jobs: List[Dict[str, Any]] = []
@@ -735,7 +853,32 @@ Counts required:
                 )
             )
 
-    return prerequisites, summary, flashcards, doubt_bank, transcripts, tts_jobs
+    # Dynamic Glossary (used for non-Physics subjects when no static glossary was passed)
+    generated_glossary: List[GlossaryItem] = []
+    if generate_glossary:
+        for idx, g in enumerate(raw.get("glossary", [])[:10], start=1):
+            if not isinstance(g, dict) or not g.get("term_en") or not g.get("meaning_hi"):
+                continue
+            gslug = _slugify(str(g["term_en"]), f"term_{idx}")
+            g_audio = f"audio/glossary_{gslug}.mp3"
+            tts_jobs.append(
+                {
+                    "text": f"{g['term_en']}. {g['meaning_hi']}",
+                    "audio_rel": g_audio,
+                    "caption_rel": None,
+                }
+            )
+            generated_glossary.append(
+                GlossaryItem(
+                    term_en=str(g["term_en"]).strip(),
+                    meaning_hi=str(g["meaning_hi"]).strip(),
+                    phonetic_en=str(g.get("phonetic_en") or g["term_en"]).strip(),
+                    phonetic_hi=str(g.get("phonetic_hi") or g["term_en"]).strip(),
+                    audio_path=g_audio,
+                )
+            )
+
+    return prerequisites, summary, flashcards, doubt_bank, transcripts, generated_glossary, tts_jobs
 
 
 # ---------------------------------------------------------------------------
@@ -745,16 +888,21 @@ def compile_lessons_document(
     parsed_pdf: ParsedPDFResult,
     glossary_items: List[GlossaryItem],
     raw_transcripts: Optional[List[RawTranscriptSegment]] = None,
+    subject: str = "Physics",
+    language: str = "hi",
+    grade_level: str = "General",
 ) -> Tuple[LessonsDocument, List[Dict[str, Any]], Tuple[int, int, List[str]]]:
     """
     End-to-end compile of all PDF chunks + optional lecture audio into a
     SymPy-verified LessonsDocument and a flat list of TTS jobs.
+    Supports any subject and languages: 'hi' (Hindi), 'hi-en' (Hinglish), 'en' (English).
     """
     locked_terms = [g.term_en for g in glossary_items]
     topics: List[Topic] = []
     all_tts_jobs: List[Dict[str, Any]] = []
+    generate_glossary = len(glossary_items) == 0
 
-    # Glossary pronunciation audio jobs
+    # Glossary pronunciation audio jobs for pre-loaded glossary
     for item in glossary_items:
         all_tts_jobs.append(
             {
@@ -765,16 +913,36 @@ def compile_lessons_document(
         )
 
     for chunk in parsed_pdf.chunks:
-        topic, topic_jobs = compile_topic_chunk(chunk, locked_terms)
+        topic, topic_jobs = compile_topic_chunk(
+            chunk,
+            locked_terms,
+            subject=subject,
+            language=language,
+            grade_level=grade_level,
+        )
         topics.append(topic)
         all_tts_jobs.extend(topic_jobs)
 
-    prerequisites, summary, flashcards, doubt_bank, transcripts, extras_jobs = compile_chapter_extras(
+    (
+        prerequisites,
+        summary,
+        flashcards,
+        doubt_bank,
+        transcripts,
+        generated_glossary,
+        extras_jobs,
+    ) = compile_chapter_extras(
         chapter_title=parsed_pdf.chapter_title,
         topics=topics,
         locked_terms=locked_terms,
         raw_transcripts=raw_transcripts or [],
+        subject=subject,
+        language=language,
+        grade_level=grade_level,
+        generate_glossary=generate_glossary,
     )
+    if generate_glossary and generated_glossary:
+        glossary_items.extend(generated_glossary)
     all_tts_jobs.extend(extras_jobs)
 
     lessons = LessonsDocument(

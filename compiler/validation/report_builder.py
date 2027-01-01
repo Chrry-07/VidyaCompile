@@ -109,7 +109,7 @@ def verify_term_consistency(
 
 
 def verify_misconception_integrity(lessons: LessonsDocument) -> List[str]:
-    """Ensure every wrong quiz option maps to an existing remediation node."""
+    """Ensure every wrong quiz option maps to a complete remediation node."""
     warnings: List[str] = []
     for topic in lessons.topics:
         for quiz in topic.diagnostic_quizzes:
@@ -124,6 +124,12 @@ def verify_misconception_integrity(lessons: LessonsDocument) -> List[str]:
                     warnings.append(
                         f"Misconception [{quiz.question_id}/{opt.key}]: '{opt.misconception_id}' missing from remediations."
                     )
+                else:
+                    vq = quiz.remediations[opt.misconception_id].verification_question
+                    if not vq.prompt_hi.strip() or vq.correct_key not in vq.options:
+                        warnings.append(
+                            f"Misconception [{quiz.question_id}/{opt.misconception_id}]: incomplete verification question."
+                        )
     return warnings
 
 
