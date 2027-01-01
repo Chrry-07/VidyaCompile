@@ -17,7 +17,7 @@ Most AI education tools rely on live cloud chatbots, failing learners on budget 
 ```text
 English PDF (+ Optional Lecture Audio .mp3/.wav) + language="hi"
        │
-       ├──► PyMuPDF + OCR Fallback (compiler/ingestion/pdf_parser.py)
+       ├──► PyMuPDF text extraction (no OCR yet) (compiler/ingestion/pdf_parser.py)
        ├──► Tier 1 Compile-Time STT: Whisper Large v3 Turbo (compiler/ingestion/lecture_stt.py)
        │
        ├──► Terminology-Locked Hindi GenAI Compiler (compiler/ai_generation/content_compiler.py)
@@ -48,7 +48,7 @@ English PDF (+ Optional Lecture Audio .mp3/.wav) + language="hi"
 | Layer | Component / Model | Role & Why Chosen |
 | :--- | :--- | :--- |
 | **API & Packaging** | Python, FastAPI, Pydantic v2, `zipfile` | Strict schema enforcement (`schema/bundle.schema.json`) and in-memory zip streaming. |
-| **PDF Ingestion** | `PyMuPDF` (`fitz`) | Clean text extraction, hyphen repair, section chunking, and sparse-page PNG preview fallback. |
+| **PDF Ingestion** | `PyMuPDF` (`fitz`) | Clean text extraction, hyphen repair, section chunking. Scanned PDFs are refused. |
 | **Tier 1 Lecture STT** | Whisper Large v3 Turbo (Groq OpenAI-compatible API) | Converts optional teacher lecture audio into timestamped segments at compile time—avoiding 100+ MB ASR models on budget phones. |
 | **Content & Misconception LLM** | `openai/gpt-oss-120b` (via OpenAI-compatible JSON endpoint) | Generates natural Devanagari explanations with locked English keywords, plausible distractor misconceptions, paired verification questions, and offline doubt banks. |
 | **Deterministic Math Verification** | `SymPy` (sandboxed math-only namespace) | Independently evaluates every numerical `sympy_expression` across worked examples, quizzes, and verification items. |
@@ -60,14 +60,14 @@ English PDF (+ Optional Lecture Audio .mp3/.wav) + language="hi"
 ## 3. Data Sources, Processing & BYOC Copyright Compliance
 
 * **Test Material:** NCERT Class 11 Physics (*Laws of Motion*) plus a short original teacher lecture clip.
-* **Strict BYOC (Bring Your Own Content) Architecture:** NCERT terms prohibit redistributing copyrighted textbook pages or bundling textbooks inside software products. VidyaCompile **never hosts, caches, or copies raw NCERT pages or textbook figures into `bundle.zip`**.
+* **Strict BYOC (Bring Your Own Content) Architecture:** NCERT terms prohibit redistributing copyrighted textbook pages or bundling textbooks inside software products. VidyaCompile does not copy PDF pages or figures into `bundle.zip`. Text originality is requested in the prompt but not automatically checked.
 * **Transformative Output Only:** The compiled bundle contains exclusively original Hindi-English explanations, deterministic parametric diagrams, original verified practice items, and locked technical glossary terms. In production, pre-built shareable libraries target openly licensed OER (CC BY) and teacher-authored notes.
 
 ---
 
 ## 4. Security, Privacy & Responsible AI
 
-1. **Zero File Retention:** `POST /api/compile` processes uploaded PDFs and audio strictly inside Python's `tempfile.TemporaryDirectory`, packs `bundle.zip` in memory, and wipes all uploaded and intermediate files before sending the HTTP response (confirmed via header `X-VidyaCompile-Retention: zero-retention-temp-deleted`).
+1. **Zero File Retention on our server** (extracted text and lecture audio are sent to the LLM and STT provider): `POST /api/compile` processes uploaded PDFs and audio strictly inside Python's `tempfile.TemporaryDirectory`, packs `bundle.zip` in memory, and wipes all uploaded and intermediate files before sending the HTTP response (confirmed via header `X-VidyaCompile-Retention: zero-retention-temp-deleted`).
 2. **Input & Execution Guardrails:** Enforces `.pdf` magic-byte (`%PDF`) verification, 25 MB upload caps, strict audio extension allow-lists, and a restricted SymPy namespace (`__builtins__: {}` + forbidden-token filter) preventing arbitrary code execution.
 3. **Multi-Layer Content Validation (`validation_report.json`):**
    * **SymPy Pass Rate:** Deterministic numerical verification across all math items.

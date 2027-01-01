@@ -45,7 +45,13 @@ def generate_horizontal_block_svg(
     title_hi: str = "Block पर लगने वाले Horizontal Forces का Free Body Diagram",
 ) -> GeneratedDiagram:
     """Draw a block on a flat surface with opposing horizontal forces and Net Force."""
-    total_left = force_left_n + friction_n
+    if mass_kg <= 0 or friction_n < 0:
+        raise ValueError("mass must be positive and friction non-negative")
+    driving = force_right_n - force_left_n
+    used_friction = min(friction_n, abs(driving))  # block assumed to start at rest
+    total_left = force_left_n + (used_friction if driving > 0 else 0.0)
+    force_right_n = force_right_n + (used_friction if driving < 0 else 0.0)
+    friction_n = used_friction
     net_force = round(force_right_n - total_left, 2)
     accel = round(net_force / mass_kg, 2) if mass_kg > 0 else 0.0
 
@@ -124,10 +130,27 @@ def generate_inclined_plane_svg(
     title_hi: str = "Inclined Plane पर Block का Free Body Diagram",
 ) -> GeneratedDiagram:
     """Draw a block on an inclined ramp with mg*sin(theta), Normal Reaction, and Friction."""
+    if mass_kg <= 0 or friction_n < 0 or not 5 <= angle_deg <= 60:
+        raise ValueError("incline needs mass > 0, friction >= 0 and an angle of 5 to 60 degrees")
     rad = math.radians(angle_deg)
     mg_sin = round(mass_kg * g * math.sin(rad), 2)
     mg_cos = round(mass_kg * g * math.cos(rad), 2)
-    net_down = round(max(0.0, mg_sin - friction_n), 2)
+    friction_n = round(min(friction_n, mg_sin), 2)  # static friction cannot push uphill past mg sin
+    net_down = round(mg_sin - friction_n, 2)
+
+    # Geometry follows the real angle
+    base = min(310.0, 140.0 / math.tan(rad))
+    ux, uy = math.cos(rad), -math.sin(rad)  # up-slope unit vector
+    nx, ny = uy, -ux                        # outward normal
+    top_x, top_y = 50 + base, 205 - base * math.tan(rad)
+    cx, cy = 50 + base * 0.55 + nx * 22, 205 - base * 0.55 * math.tan(rad) + ny * 22
+
+    def _arrow(dx: float, dy: float, length: float, colour: str) -> str:
+        x1, y1 = cx + dx * 24, cy + dy * 24
+        x2, y2 = cx + dx * (24 + length), cy + dy * (24 + length)
+        head = f"{x2 + dx * 12:.1f},{y2 + dy * 12:.1f} {x2 - dy * 7:.1f},{y2 + dx * 7:.1f} {x2 + dy * 7:.1f},{y2 - dx * 7:.1f}"
+        return (f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="{colour}" stroke-width="4" />'
+                f'<polygon points="{head}" fill="{colour}" />')
 
     aria_desc = (
         f"एक {_fmt(mass_kg)} kg का block {_fmt(angle_deg)} डिग्री के inclined plane पर रखा है। "
@@ -139,36 +162,30 @@ def generate_inclined_plane_svg(
     friction_group = ""
     if friction_n > 0:
         friction_group = f"""
-  <g id="force-friction">
-    <line x1="230" y1="112" x2="295" y2="75" stroke="#dc2626" stroke-width="3.5" />
-    <polygon points="291,69 306,69 298,81" fill="#dc2626" />
-    <text x="325" y="65" text-anchor="middle" font-size="12" font-weight="bold" fill="#b91c1c">Friction = {_esc(_fmt(friction_n))} N</text>
+  <g id="force-friction">{_arrow(ux, uy, 45, "#dc2626")}
+    <text x="300" y="26" text-anchor="middle" font-size="12" font-weight="bold" fill="#b91c1c">Friction = {_esc(_fmt(friction_n))} N (up the slope)</text>
   </g>"""
 
-    svg = f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 240" role="img" aria-labelledby="inc-title inc-desc">
+    svg = f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 250" role="img" aria-labelledby="inc-title inc-desc">
   <title id="inc-title">{_esc(title_hi)}</title>
   <desc id="inc-desc">{_esc(aria_desc)}</desc>
-  <rect x="0" y="0" width="420" height="240" fill="#f8fafc" rx="12" />
+  <rect x="0" y="0" width="420" height="250" fill="#f8fafc" rx="12" />
   <g id="incline">
-    <polygon points="50,205 360,205 360,65" fill="#e2e8f0" stroke="#475569" stroke-width="2.5" />
-    <text x="115" y="195" font-size="13" font-weight="bold" fill="#334155">θ = {_esc(_fmt(angle_deg))}°</text>
+    <polygon points="50,205 {top_x:.1f},205 {top_x:.1f},{top_y:.1f}" fill="#e2e8f0" stroke="#475569" stroke-width="2.5" />
+    <text x="{top_x - 45:.1f}" y="220" font-size="13" font-weight="bold" fill="#334155">θ = {_esc(_fmt(angle_deg))}°</text>
   </g>
-  <g id="block" transform="translate(210,122) rotate(-24)">
+  <g id="block" transform="translate({cx:.1f},{cy:.1f}) rotate({-angle_deg:.1f})">
     <rect x="-32" y="-22" width="64" height="44" fill="#dbeafe" stroke="#1d4ed8" stroke-width="2.5" rx="5" />
     <text x="0" y="5" text-anchor="middle" font-size="14" font-weight="bold" fill="#1e3a8a">{_esc(_fmt(mass_kg))} kg</text>
   </g>
-  <g id="force-normal">
-    <line x1="202" y1="104" x2="174" y2="44" stroke="#0284c7" stroke-width="3.5" />
-    <polygon points="168,48 169,33 181,42" fill="#0284c7" />
-    <text x="135" y="32" text-anchor="middle" font-size="12" font-weight="bold" fill="#0369a1">Normal N = {_esc(_fmt(mg_cos))} N</text>
+  <g id="force-normal">{_arrow(nx, ny, 50, "#0284c7")}
+    <text x="100" y="26" text-anchor="middle" font-size="12" font-weight="bold" fill="#0369a1">Normal N = {_esc(_fmt(mg_cos))} N</text>
   </g>
-  <g id="force-gravity">
-    <line x1="184" y1="138" x2="118" y2="170" stroke="#16a34a" stroke-width="4" />
-    <polygon points="122,176 106,176 116,164" fill="#16a34a" />
-    <text x="108" y="142" text-anchor="middle" font-size="12" font-weight="bold" fill="#15803d">mg sinθ = {_esc(_fmt(mg_sin))} N</text>
+  <g id="force-gravity">{_arrow(-ux, -uy, 45, "#16a34a")}
+    <text x="100" y="46" text-anchor="middle" font-size="12" font-weight="bold" fill="#15803d">mg sinθ = {_esc(_fmt(mg_sin))} N</text>
   </g>{friction_group}
   <g id="force-net">
-    <text x="210" y="228" text-anchor="middle" font-size="12" font-weight="bold" fill="#6d28d9">Net Force along slope = {_esc(_fmt(net_down))} N</text>
+    <text x="210" y="240" text-anchor="middle" font-size="12" font-weight="bold" fill="#6d28d9">Net Force along slope = {_esc(_fmt(net_down))} N</text>
   </g>
 </svg>"""
 
@@ -196,6 +213,8 @@ def generate_pulley_svg(
     title_hi: str = "Pulley System में Tension और Weight का Free Body Diagram",
 ) -> GeneratedDiagram:
     """Draw a classic Atwood pulley with two hanging masses, Tension T, and weights."""
+    if mass1_kg <= 0 or mass2_kg <= 0:
+        raise ValueError("pulley masses must be positive")
     w1 = round(mass1_kg * g, 2)
     w2 = round(mass2_kg * g, 2)
     accel = round(abs(mass2_kg - mass1_kg) * g / (mass1_kg + mass2_kg), 2) if (mass1_kg + mass2_kg) > 0 else 0.0
@@ -205,7 +224,8 @@ def generate_pulley_svg(
     aria_desc = (
         f"एक frictionless pulley पर बाईं ओर m1 = {_fmt(mass1_kg)} kg (Weight {_fmt(w1)} N) "
         f"और दाईं ओर m2 = {_fmt(mass2_kg)} kg (Weight {_fmt(w2)} N) लटके हैं। "
-        f"रस्सी में ऊपर की ओर Tension T = {_fmt(tension)} N है और system {_fmt(accel)} m/s² से {heavier} की तरफ चलता है।"
+        f"रस्सी में ऊपर की ओर Tension T = {_fmt(tension)} N है और "
+        + (f"system {_fmt(accel)} m/s² से {heavier} की तरफ चलता है।" if accel else "system संतुलन में है।")
     )
 
     svg = f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 250" role="img" aria-labelledby="pul-title pul-desc">
@@ -245,7 +265,7 @@ def generate_pulley_svg(
     <text x="246" y="226" font-size="12" font-weight="bold" fill="#b91c1c">m2g = {_esc(_fmt(w2))} N</text>
   </g>
   <g id="force-net">
-    <text x="210" y="244" text-anchor="middle" font-size="12" font-weight="bold" fill="#6d28d9">Acceleration a = {_esc(_fmt(accel))} m/s² ({_esc(heavier)} नीचे)</text>
+    <text x="210" y="244" text-anchor="middle" font-size="12" font-weight="bold" fill="#6d28d9">Acceleration a = {_esc(_fmt(accel))} m/s² {_esc(f"({heavier} नीचे)" if accel else "(संतुलन)")}</text>
   </g>
 </svg>"""
 
