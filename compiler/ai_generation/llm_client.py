@@ -60,7 +60,9 @@ def call_llm_json(
 
     for attempt in range(retries + 1):
         try:
+            extra = {"reasoning_effort": "low"} if "gpt-oss" in chosen_model else {}
             response = client.chat.completions.create(
+                extra_body=extra or None,
                 model=chosen_model,
                 temperature=temperature,
                 max_tokens=max_tokens,
@@ -70,6 +72,8 @@ def call_llm_json(
                     {"role": "user", "content": user_prompt},
                 ],
             )
+            if response.choices[0].finish_reason == "length":
+                raise ValueError("LLM reply was cut off at max_tokens")
             content = response.choices[0].message.content or ""
             json_str = _extract_json_text(content)
             parsed = json.loads(json_str)
@@ -80,6 +84,6 @@ def call_llm_json(
         except Exception as exc:
             last_error = exc
             if attempt < retries:
-                time.sleep(2.0 * (attempt + 1))
+                time.sleep(30.0 if "429" in str(exc) else 2.0 * (attempt + 1))
 
     raise RuntimeError(f"LLM JSON call failed after {retries + 1} attempts: {last_error}")

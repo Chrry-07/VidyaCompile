@@ -41,6 +41,7 @@ class ParsedPDFResult:
     original_pdf_kb: float
     chunks: List[ExtractedTopicChunk]
     total_characters: int
+    warnings: List[str] = field(default_factory=list)
 
 
 def _clean_page_text(text: str) -> str:
@@ -77,6 +78,8 @@ def parse_chapter_pdf(
     pdf_path: Path,
     max_chunks: int = 4,
     max_chars_per_chunk: int = 4500,
+    sections: str = "",
+    title: str = "",
 ) -> ParsedPDFResult:
     """
     Read a PDF file and split it into clean topic chunks ready for the AI compiler.
@@ -97,7 +100,7 @@ def parse_chapter_pdf(
         if page_count == 0:
             raise ValueError("Uploaded PDF has 0 pages.")
 
-        chapter_title = pdf_path.stem.replace("_", " ").replace("-", " ").title()
+        chapter_title = (title or pdf_path.stem).replace("_", " ").replace("-", " ").title()
         raw_sections: List[Dict[str, Any]] = []
         current_section: Dict[str, Any] = {
             "heading": "Chapter Overview",
@@ -153,6 +156,31 @@ def parse_chapter_pdf(
         if len(raw_sections) <= 1 and page_count > 2:
             raw_sections = _fallback_group_by_pages(doc, pages_per_chunk=2)
 
+        # Refuse to let the LLM invent lessons from pages we could not read
+        unread = [i + 1 for i in range(page_count) if len(_clean_page_text(doc[i].get_text("text"))) < 80]
+        if len(unread) == page_count:
+            raise ValueError("No readable text in this PDF. Scanned PDFs are not supported yet.")
+        warnings: List[str] = []
+        if unread:
+            warnings.append(f"Pages with little or no text were skipped: {unread}")
+
+        raw_sections = [sec for sec in raw_sections if sec["lines"]]
+        wanted = [w.strip() for w in sections.split(",") if w.strip()]
+        if wanted:
+            found = {sec["heading"].split()[0]: sec for sec in raw_sections}
+            missing = [w for w in wanted if w not in found]
+            if missing:
+                raise ValueError(f"Sections {missing} not found. Available: {list(found)}")
+            raw_sections = [found[w] for w in wanted]
+            max_chunks = len(raw_sections)
+        elif len(raw_sections) > max_chunks:
+            warnings.append(
+                "Not compiled (topic limit): " + "; ".join(s["heading"] for s in raw_sections[max_chunks:])
+            )
+        for sec in raw_sections[:max_chunks]:
+            if len("\n".join(sec["lines"])) > max_chars_per_chunk:
+                warnings.append(f"Section truncated to {max_chars_per_chunk} characters: {sec['heading']}")
+
         # Convert into typed chunks (capped to max_chunks for fast compile)
         chunks: List[ExtractedTopicChunk] = []
         total_chars = 0
@@ -178,6 +206,7 @@ def parse_chapter_pdf(
             original_pdf_kb=original_pdf_kb,
             chunks=chunks,
             total_characters=total_chars,
+            warnings=warnings,
         )
     finally:
         doc.close()

@@ -24,7 +24,7 @@ from compiler.ai_generation.content_compiler import (
     compile_lessons_document,
     load_glossary,
 )
-from compiler.audio.tts_generator import synthesize_clip
+from compiler.packaging import generate_audio, prune_missing_files
 from compiler.ingestion.lecture_stt import transcribe_lecture_audio
 from compiler.ingestion.pdf_parser import parse_chapter_pdf
 from compiler.schemas import BundleManifest
@@ -36,37 +36,6 @@ from compiler.validation.report_builder import (
 ROOT_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_OUT_ZIP = ROOT_DIR / "samples" / "laws-of-motion-hi-compiled.zip"
 DEFAULT_REVIEW_CSV = ROOT_DIR / "docs" / "teacher_review_sample.csv"
-
-
-async def _run_tts_jobs(
-    raw_jobs: List[Dict[str, Any]],
-    bundle_dir: Path,
-    max_concurrency: int = 4,
-) -> Tuple[int, List[str]]:
-    semaphore = asyncio.Semaphore(max_concurrency)
-    total_bytes = 0
-    warnings: List[str] = []
-
-    async def _one(job: Dict[str, Any]) -> Tuple[int, Optional[str]]:
-        audio_path = bundle_dir / job["audio_rel"]
-        caption_path = (bundle_dir / job["caption_rel"]) if job.get("caption_rel") else None
-        async with semaphore:
-            try:
-                res = await synthesize_clip(
-                    text=job["text"],
-                    audio_out_path=audio_path,
-                    caption_out_path=caption_path,
-                )
-                return int(res.get("size_bytes", 0)), None
-            except Exception as exc:
-                return 0, f"TTS warning ({job['audio_rel']}): {exc}"
-
-    results = await asyncio.gather(*(_one(j) for j in raw_jobs))
-    for size_b, warn in results:
-        total_bytes += size_b
-        if warn:
-            warnings.append(warn)
-    return total_bytes, warnings
 
 
 def _write_zip(bundle_dir: Path, out_zip: Path) -> None:
@@ -84,10 +53,11 @@ async def run_cli(
     review_csv: Path,
     max_topics: int,
     include_audio: bool,
+    sections: str = "",
 ) -> None:
     started = time.perf_counter()
     print(f"[1/5] Parsing PDF: {pdf_path.name} (max_topics={max_topics})...")
-    parsed_pdf = parse_chapter_pdf(pdf_path, max_chunks=max_topics)
+    parsed_pdf = parse_chapter_pdf(pdf_path, max_chunks=max_topics, sections=sections)
     print(f"      Extracted {len(parsed_pdf.chunks)} topics from {parsed_pdf.page_count} pages ({parsed_pdf.original_pdf_kb} KB).")
 
     raw_transcripts = []
@@ -113,12 +83,15 @@ async def run_cli(
 
         if include_audio and raw_tts_jobs:
             print(f"[4/5] Synthesizing {len(raw_tts_jobs)} Hindi MP3 clips + synced captions...")
-            audio_total_bytes, tts_warnings = await _run_tts_jobs(raw_tts_jobs, bundle_dir)
+            audio_total_bytes, tts_warnings = await generate_audio(raw_tts_jobs, bundle_dir)
             extra_warnings.extend(tts_warnings)
         else:
             print("[4/5] Skipping TTS audio synthesis (--no-audio).")
 
         print("[5/5] Building ValidationReport, Teacher Review CSV, and final bundle.zip...")
+        prune_missing_files(lessons, bundle_dir)
+        prune_missing_files(glossary_items, bundle_dir)
+        extra_warnings.extend(parsed_pdf.warnings)
         manifest = BundleManifest(
             bundle_id=f"vc-laws-of-motion-hi-{datetime.now(timezone.utc).strftime('%Y%m%d')}",
             schema_version="2.0.0",
@@ -180,6 +153,7 @@ def main() -> None:
     parser.add_argument("--review-csv", default=DEFAULT_REVIEW_CSV, type=Path, help="Teacher review CSV path")
     parser.add_argument("--max-topics", default=3, type=int, help="Max topics to compile (1-6)")
     parser.add_argument("--no-audio", action="store_true", help="Skip Hindi TTS audio generation")
+    parser.add_argument("--sections", default="", help="Section numbers to compile, e.g. 4.4,4.5")
     args = parser.parse_args()
 
     asyncio.run(
@@ -190,6 +164,7 @@ def main() -> None:
             review_csv=args.review_csv,
             max_topics=max(1, min(6, args.max_topics)),
             include_audio=not args.no_audio,
+            sections=args.sections,
         )
     )
 

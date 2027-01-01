@@ -57,6 +57,9 @@ def safe_evaluate_expression(expression: str) -> float:
         raise ValueError("Empty expression")
 
     lowered = cleaned.lower()
+    # Block huge powers and attribute access, which could hang or escape the parser
+    if len(cleaned) > 200 or lowered.count("**") + lowered.count("^") > 3 or re.search(r"\.\s*[a-z_]", lowered) or re.search(r"(\*\*|\^)\s*\(?\s*\d{3,}", lowered):
+        raise ValueError(f"Expression is too complex or unsafe: {expression!r}")
     if any(token in lowered for token in FORBIDDEN_TOKENS):
         raise ValueError(f"Unsafe token found in expression: {expression!r}")
 
@@ -82,6 +85,7 @@ def extract_numbers_from_answer(answer_text: str) -> List[float]:
     # Strip unit exponents so "3 m/s^2" does not falsely extract "2"
     cleaned = re.sub(r"(?:m/s|s|m)\s*\^?\s*-?[²³23]", " ", answer_text, flags=re.IGNORECASE)
     cleaned = cleaned.replace("²", " ").replace("³", " ")
+    cleaned = re.sub(r"(?<=\d),(?=\d{3})", "", cleaned)  # 1,000 -> 1000
     matches = re.findall(r"[-+]?\d+(?:\.\d+)?", cleaned)
     return [float(m) for m in matches]
 
@@ -129,10 +133,9 @@ def verify_math_answer(
             reason="No numeric value found in expected answer text",
         )
 
-    matched = any(
-        math.isclose(computed, num, rel_tol=rel_tol, abs_tol=abs_tol)
-        for num in numbers
-    )
+    # Compare only the final value: the first number after the last "=", else the first number
+    final = extract_numbers_from_answer(expected_answer_text.rsplit("=", 1)[-1]) or numbers
+    matched = math.isclose(computed, final[0], rel_tol=rel_tol, abs_tol=abs_tol)
     if matched:
         return MathCheckResult(
             expression=sympy_expression,

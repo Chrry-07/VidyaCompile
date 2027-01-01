@@ -19,7 +19,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from compiler.ai_generation.llm_client import call_llm_json
 from compiler.ingestion.lecture_stt import RawTranscriptSegment
 from compiler.ingestion.pdf_parser import ExtractedTopicChunk, ParsedPDFResult
-from compiler.neuro_symbolic.math_verifier import verify_lessons_math
+from compiler.neuro_symbolic.math_verifier import verify_lessons_math, verify_math_answer
 from compiler.neuro_symbolic.svg_generator import render_parametric_diagram
 from compiler.schemas import (
     ChapterSummary,
@@ -77,6 +77,90 @@ def _normalize_option_dict(raw_opts: Any) -> Dict[str, str]:
     if isinstance(raw_opts, list):
         return {VALID_KEYS[i]: str(item) for i, item in enumerate(raw_opts[:4])}
     return {"A": "विकल्प A", "B": "विकल्प B", "C": "विकल्प C", "D": "विकल्प D"}
+
+
+class ContentError(ValueError):
+    """Generated content is unusable and must be regenerated."""
+
+
+def _text(data: Any, key: str) -> str:
+    value = data.get(key) if isinstance(data, dict) else None
+    if not isinstance(value, str) or not value.strip():
+        raise ContentError(f"missing text field '{key}'")
+    return value.strip()
+
+
+def _strict_options(raw_opts: Any, correct_key: Any) -> Tuple[Dict[str, str], str]:
+    if not isinstance(raw_opts, dict) or set(raw_opts) != set(VALID_KEYS):
+        raise ContentError("options must have exactly the keys A, B, C, D")
+    opts = {k: str(raw_opts[k]).strip() for k in VALID_KEYS}
+    if not all(opts.values()) or len(set(opts.values())) != 4:
+        raise ContentError("options must be non-empty and different")
+    if correct_key not in VALID_KEYS:
+        raise ContentError("correct_key must be A, B, C or D")
+    return opts, correct_key
+
+
+def _check_math(expression: Any, answer: str, where: str) -> None:
+    if expression:
+        result = verify_math_answer(str(expression), answer)
+        if not result.passed:
+            raise ContentError(f"{where}: {result.reason}")
+
+
+def _validate_topic_json(raw: Dict[str, Any]) -> None:
+    """Raise ContentError rather than ship a wrong or placeholder quiz."""
+    _text(raw, "simplified_hi")
+    _text(raw, "exam_ready_hi")
+
+    example = raw.get("worked_example")
+    if isinstance(example, dict) and example.get("problem_hi"):
+        _check_math(example.get("sympy_expression"), _text(example, "final_answer"), "worked_example")
+
+    quiz = raw.get("diagnostic_quiz")
+    _text(quiz, "prompt_hi")
+    options = quiz.get("options")
+    if not isinstance(options, list) or len(options) != 4 or not all(isinstance(o, dict) for o in options):
+        raise ContentError("diagnostic_quiz needs exactly 4 options")
+    if sorted(str(o.get("key")) for o in options) != list(VALID_KEYS):
+        raise ContentError("diagnostic_quiz option keys must be A, B, C, D")
+    if len({_text(o, "text_hi") for o in options}) != 4:
+        raise ContentError("diagnostic_quiz options must be different")
+    correct = [o for o in options if o.get("is_correct") is True]
+    if len(correct) != 1:
+        raise ContentError("diagnostic_quiz needs exactly one option with is_correct=true")
+    _check_math(quiz.get("sympy_expression"), correct[0]["text_hi"], "diagnostic_quiz")
+
+    remediations = quiz.get("remediations") if isinstance(quiz.get("remediations"), dict) else {}
+    seen = set()
+    for option in options:
+        if option.get("is_correct") is True:
+            continue
+        mid = _slugify(_text(option, "misconception_id"), "")
+        if mid in seen:
+            raise ContentError("each wrong option needs its own misconception_id")
+        seen.add(mid)
+        rem = remediations.get(option["misconception_id"])
+        for key in ("diagnosis_label_en", "diagnosis_label_hi", "simpler_explanation_hi", "micro_worked_example_hi"):
+            _text(rem, key)
+        question = rem.get("verification_question")
+        _text(question, "prompt_hi")
+        _text(question, "success_feedback_hi")
+        opts, key = _strict_options(question.get("options"), question.get("correct_key"))
+        _check_math(question.get("sympy_expression"), opts[key], "verification_question")
+
+
+def _call_validated(system_prompt: str, user_prompt: str, validate, attempts: int = 3) -> Any:
+    """Call the LLM until validate() accepts the reply, telling it what was wrong."""
+    prompt, error = user_prompt, None
+    for _ in range(attempts):
+        raw = call_llm_json(system_prompt=system_prompt, user_prompt=prompt, max_tokens=4096)
+        try:
+            return raw, validate(raw)
+        except (ContentError, ValueError, TypeError, KeyError, AttributeError) as exc:
+            error = exc
+            prompt = f"{user_prompt}\n\nYour previous JSON was rejected: {exc}. Fix that and return the full JSON again."
+    raise ContentError(f"LLM output still invalid after {attempts} attempts: {error}")
 
 
 def _fallback_mathml(latex: str) -> str:
@@ -188,7 +272,14 @@ Diagram params reference by template_type:
 
 Make sure EVERY wrong option's `misconception_id` has a complete entry in `remediations`!"""
 
-    raw = call_llm_json(system_prompt=system_prompt, user_prompt=user_prompt, max_tokens=4096)
+    def _validate(data: Dict[str, Any]) -> None:
+        _validate_topic_json(data)
+        diagram = data.get("diagram")
+        if isinstance(diagram, dict):  # rejects zero or negative masses
+            params = diagram.get("params") if isinstance(diagram.get("params"), dict) else {}
+            render_parametric_diagram(str(diagram.get("template_type")), params)
+
+    raw, _ = _call_validated(system_prompt, user_prompt, _validate)
     tid = chunk.chunk_id
     tts_jobs: List[Dict[str, Any]] = []
 
@@ -339,17 +430,13 @@ Make sure EVERY wrong option's `misconception_id` has a complete entry in `remed
                 )
             )
 
-        # Guarantee at least one correct option
-        if quiz_options and not has_correct:
-            quiz_options[0].is_correct = True
-            quiz_options[0].misconception_id = None
-
         # Ensure EVERY wrong option has a matching RemediationNode
         for opt in quiz_options:
             if opt.is_correct or not opt.misconception_id:
                 continue
             mid = opt.misconception_id
-            rem_data = raw_rems.get(mid) or raw_rems.get(opt.key) or {}
+            original_id = next(o["misconception_id"] for o in raw_options if str(o.get("key")) == opt.key)
+            rem_data = raw_rems.get(original_id) or {}
             if not isinstance(rem_data, dict):
                 rem_data = {}
 
@@ -527,7 +614,15 @@ Counts required:
 - 6 high-frequency doubt_bank entries
 - If raw transcript segments were empty, return `"transcript_segments": []`."""
 
-    raw = call_llm_json(system_prompt=system_prompt, user_prompt=user_prompt, max_tokens=4096)
+    def _validate(data: Dict[str, Any]) -> None:
+        questions = data["prerequisites"]["diagnostic_questions"]
+        if len(questions) < 3:
+            raise ContentError("need 3 prerequisite questions")
+        for question in questions[:3]:
+            _text(question, "prompt_hi")
+            _strict_options(question.get("options"), question.get("correct_key"))
+
+    raw, _ = _call_validated(system_prompt, user_prompt, _validate)
     tts_jobs: List[Dict[str, Any]] = []
     valid_topic_ids = {t.topic_id for t in topics}
     default_topic_id = topics[0].topic_id if topics else "topic_1"

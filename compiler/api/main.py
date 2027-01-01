@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import io
+import logging
 import os
 import re
 import tempfile
@@ -21,14 +22,14 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, File, Form, HTTPException, Response, UploadFile
+from fastapi import FastAPI, File, Form, Header, HTTPException, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
 from compiler.ai_generation.content_compiler import (
     compile_lessons_document,
     load_glossary,
 )
-from compiler.audio.tts_generator import synthesize_clip
+from compiler.packaging import generate_audio, prune_missing_files
 from compiler.ingestion.lecture_stt import transcribe_lecture_audio
 from compiler.ingestion.pdf_parser import parse_chapter_pdf
 from compiler.schemas import BundleManifest, ValidationReport
@@ -92,41 +93,6 @@ def _pack_directory_to_zip_bytes(bundle_dir: Path) -> bytes:
     return buf.getvalue()
 
 
-async def _generate_audio_batch_safe(
-    raw_jobs: List[Dict[str, Any]],
-    bundle_dir: Path,
-    max_concurrency: int = 4,
-) -> Tuple[int, List[str]]:
-    """
-    Generate Hindi MP3 + caption JSON clips with bounded concurrency.
-    Logs warnings for individual failed clips instead of aborting the whole compile.
-    """
-    semaphore = asyncio.Semaphore(max_concurrency)
-    total_bytes = 0
-    warnings: List[str] = []
-
-    async def _run_one(job: Dict[str, Any]) -> Tuple[int, Optional[str]]:
-        audio_path = bundle_dir / job["audio_rel"]
-        caption_path = (bundle_dir / job["caption_rel"]) if job.get("caption_rel") else None
-        async with semaphore:
-            try:
-                res = await synthesize_clip(
-                    text=job["text"],
-                    audio_out_path=audio_path,
-                    caption_out_path=caption_path,
-                )
-                return int(res.get("size_bytes", 0)), None
-            except Exception as exc:
-                return 0, f"TTS warning ({job['audio_rel']}): {exc}"
-
-    outcomes = await asyncio.gather(*(_run_one(job) for job in raw_jobs))
-    for size_b, warn in outcomes:
-        total_bytes += size_b
-        if warn:
-            warnings.append(warn)
-    return total_bytes, warnings
-
-
 @app.get("/health")
 async def health_check() -> Dict[str, Any]:
     """Readiness probe (never exposes API keys)."""
@@ -156,6 +122,8 @@ async def compile_chapter(
     ),
     language: str = Form(default="hi", description="Target language code (currently 'hi')"),
     max_topics: int = Form(default=3, description="Max topic chunks to compile (1 to 6)"),
+    sections: str = Form(default="", description="Section numbers to compile, e.g. '4.4,4.5'"),
+    x_api_token: Optional[str] = Header(default=None),
     include_audio: bool = Form(default=True, description="Include compressed Hindi MP3 + captions"),
 ) -> Response:
     """
@@ -163,6 +131,9 @@ async def compile_chapter(
     offline-ready Hindi `bundle.zip`. All uploaded files are deleted automatically
     when the temporary workspace exits before the HTTP response is sent.
     """
+    token = os.getenv("COMPILE_API_TOKEN")
+    if token and x_api_token != token:
+        raise HTTPException(status_code=401, detail="Missing or wrong X-API-Token.")
     lang = language.strip().lower()
     if lang not in SUPPORTED_LANGUAGES:
         raise HTTPException(
@@ -218,7 +189,8 @@ async def compile_chapter(
         try:
             # 1. Parse PDF (PyMuPDF) in worker thread
             parsed_pdf = await asyncio.to_thread(
-                parse_chapter_pdf, temp_pdf_path, clamped_topics
+                parse_chapter_pdf, temp_pdf_path, clamped_topics,
+                sections=sections, title=Path(pdf_name).stem,
             )
             if not parsed_pdf.chunks:
                 raise HTTPException(
@@ -244,14 +216,15 @@ async def compile_chapter(
             # 4. Synthesize Hindi audio + synced caption JSONs
             audio_total_bytes = 0
             if include_audio and raw_tts_jobs:
-                audio_total_bytes, tts_warnings = await _generate_audio_batch_safe(
-                    raw_tts_jobs, bundle_dir, max_concurrency=4
-                )
+                audio_total_bytes, tts_warnings = await generate_audio(raw_tts_jobs, bundle_dir)
                 extra_warnings.extend(tts_warnings)
             elif not include_audio:
                 extra_warnings.append("Audio synthesis skipped (include_audio=false).")
 
             # 5. Assemble manifest + lessons JSON
+            prune_missing_files(lessons, bundle_dir)
+            prune_missing_files(glossary_items, bundle_dir)
+            extra_warnings.extend(parsed_pdf.warnings)
             stamp = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
             bundle_id = f"vc-{_slugify_id(Path(pdf_name).stem)}-{lang}-{stamp}"
             manifest = BundleManifest(
@@ -297,8 +270,11 @@ async def compile_chapter(
 
         except HTTPException:
             raise
-        except Exception as exc:
-            raise HTTPException(status_code=500, detail=f"Compilation failed: {exc}")
+        except ValueError as exc:  # unreadable PDF, unknown section, invalid LLM content
+            raise HTTPException(status_code=422, detail=str(exc))
+        except Exception:
+            logging.exception("Compilation failed")
+            raise HTTPException(status_code=500, detail="Compilation failed. See the server log.")
 
     # At this line, TemporaryDirectory has already deleted all uploaded & intermediate files.
     headers = {
