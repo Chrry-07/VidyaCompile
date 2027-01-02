@@ -442,7 +442,7 @@ export function CompileView({ onImportBundle, onOpenLesson }: CompileViewProps) 
                 onChange={(e) => setLanguage(e.target.value as 'hi' | 'hi-en' | 'en')}
                 aria-label="Target lesson language"
               >
-                <option value="hi">Hindi (हिन्दी — Devanagari + Locked English)</option>
+                <option value="hi">Hindi (हिन्दी + English terms)</option>
                 <option value="hi-en">Hinglish (Roman Hindi + English)</option>
                 <option value="en">English (Plain + Exam-Ready)</option>
               </select>

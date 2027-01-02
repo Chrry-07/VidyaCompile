@@ -112,21 +112,6 @@ def _validate_topic_json(raw: Dict[str, Any]) -> None:
     """Raise ContentError rather than ship a wrong or placeholder quiz."""
     _text(raw, "simplified_hi")
     _text(raw, "exam_ready_hi")
-    combined_expl = f"{raw['simplified_hi']}\n{raw['exam_ready_hi']}"
-    declared_terms = raw.get("locked_terms_used")
-    if isinstance(declared_terms, list):
-        missing_terms = [
-            str(t).strip()
-            for t in declared_terms
-            if str(t).strip()
-            and not re.search(
-                r"(?<![A-Za-z])" + re.escape(str(t).strip()) + r"(?![A-Za-z])",
-                combined_expl,
-                re.IGNORECASE,
-            )
-        ]
-        if missing_terms:
-            raise ContentError(f"locked_terms_used missing verbatim in explanations: {missing_terms}")
 
     example = raw.get("worked_example")
     if isinstance(example, dict) and example.get("problem_hi"):
@@ -316,8 +301,8 @@ Return a single JSON object with these EXACT keys:
     "sympy_expression": null
   }},
   "diagnostic_quiz": {{
-    "prompt_hi": "Original numerical or conceptual MCQ in Hindi-English",
-    "sympy_expression": "(10 - 4) / 2",
+    "prompt_hi": "Original numerical or conceptual MCQ in {profile["label"]}",
+    "sympy_expression": null,
     "options": [
       {{"key": "A", "text_hi": "Correct answer", "is_correct": true, "misconception_id": null}},
       {{"key": "B", "text_hi": "Plausible wrong answer 1", "is_correct": false, "misconception_id": "wrong_reason_1"}},
@@ -327,20 +312,24 @@ Return a single JSON object with these EXACT keys:
     "remediations": {{
       "wrong_reason_1": {{
         "diagnosis_label_en": "Short English error diagnosis",
-        "diagnosis_label_hi": "Short Hindi diagnosis of the mistake",
-        "simpler_explanation_hi": "2-3 warm, simpler sentences in Hindi fixing this exact misconception",
-        "micro_worked_example_hi": "Tiny 1-2 line numerical/conceptual example in Hindi",
+        "diagnosis_label_hi": "Short diagnosis of the mistake in {profile["label"]}",
+        "simpler_explanation_hi": "2-3 warm, simpler sentences in {profile["label"]} fixing this exact misconception",
+        "micro_worked_example_hi": "Tiny 1-2 line numerical/conceptual example in {profile["label"]}",
         "verification_question": {{
-          "prompt_hi": "Paired verification MCQ testing the same concept with new numbers",
+          "prompt_hi": "Paired verification MCQ testing the same concept in {profile["label"]}",
           "options": {{"A": "...", "B": "...", "C": "...", "D": "..."}},
           "correct_key": "B",
-          "success_feedback_hi": "Encouraging Hindi confirmation showing why it is right",
-          "sympy_expression": "(20 - 5) / 5"
+          "success_feedback_hi": "Encouraging confirmation in {profile["label"]} showing why it is right",
+          "sympy_expression": null
         }}
       }}
     }}
   }}
 }}
+
+Notes:
+- Set `sympy_expression` to a numeric arithmetic expression (e.g. "(20 - 5) / 5") ONLY when the answer is a single number. Leave it `null` for set-theory, proofs, definitions, or conceptual MCQs.
+- Only include terms in `locked_terms_used` that actually appear verbatim inside `simplified_hi` or `exam_ready_hi`.
 
 Diagram params reference by template_type:
 - "horizontal_block": {{"mass_kg", "force_right_n", "force_left_n", "friction_n"}} -> ids: block, force-right, force-left, force-net
@@ -373,6 +362,17 @@ Make sure EVERY wrong option's `misconception_id` has a complete entry in `remed
     tts_jobs.append({"text": simplified_hi, "audio_rel": simp_audio, "caption_rel": simp_cap})
     tts_jobs.append({"text": exam_ready_hi, "audio_rel": exam_audio, "caption_rel": exam_cap})
 
+    combined_expl = f"{simplified_hi}\n{exam_ready_hi}"
+    verified_locked_terms: List[str] = []
+    seen_terms = set()
+    for raw_term in raw.get("locked_terms_used", []) or []:
+        term = str(raw_term).strip()
+        if not term or term.lower() in seen_terms:
+            continue
+        if re.search(r"(?<![A-Za-z])" + re.escape(term) + r"(?![A-Za-z])", combined_expl, re.IGNORECASE):
+            verified_locked_terms.append(term)
+            seen_terms.add(term.lower())
+
     explanations = DualModeExplanation(
         simplified_hi=simplified_hi,
         exam_ready_hi=exam_ready_hi,
@@ -380,7 +380,7 @@ Make sure EVERY wrong option's `misconception_id` has a complete entry in `remed
         simplified_caption_path=simp_cap,
         exam_ready_audio_path=exam_audio,
         exam_ready_caption_path=exam_cap,
-        locked_terms_used=[str(t) for t in raw.get("locked_terms_used", [])],
+        locked_terms_used=verified_locked_terms,
     )
 
     # --- B. Equation walkthrough ---

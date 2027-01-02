@@ -67,7 +67,7 @@ export function TopBar({
           type="search"
           value={searchQuery}
           onChange={(e) => onSearchChange(e.target.value)}
-          placeholder="Search Inertia, F=ma, doubts..."
+          placeholder="Search terms, concepts, doubts..."
           aria-label="Search glossary terms and doubts"
         />
         <button type="submit" className="vc-search-btn" aria-label="Search">

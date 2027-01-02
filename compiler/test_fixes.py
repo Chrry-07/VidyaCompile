@@ -119,7 +119,6 @@ class Fixes(unittest.TestCase):
                     walk(item)
 
         walk(lessons)
-        Path("/tmp/e2e.zip").write_bytes(res.content)
 
     def test_pulley_masses_do_not_overlap(self):
         import xml.etree.ElementTree as ET
@@ -165,11 +164,23 @@ class Fixes(unittest.TestCase):
             )
             self.assertEqual(resp.status_code, 401)
 
-    def test_missing_declared_locked_term_is_rejected(self):
-        bad = copy.deepcopy(TOPIC)
-        bad["locked_terms_used"] = ["Inertia"]  # not present in simplified_hi or exam_ready_hi
-        with self.assertRaises(cc.ContentError):
-            cc._validate_topic_json(bad)
+    def test_missing_declared_locked_term_is_filtered_not_fatal(self):
+        data = copy.deepcopy(TOPIC)
+        data["locked_terms_used"] = ["Net Force", "Cardinality"]  # Cardinality absent from prose
+        # Must NOT crash validation (e.g. Math Sets chapter kemh101.pdf regression)
+        cc._validate_topic_json(data)
+        from compiler.ingestion.pdf_parser import ExtractedTopicChunk
+        chunk = ExtractedTopicChunk(
+            chunk_id="topic_1",
+            heading="1.1 SETS",
+            page_numbers=[1],
+            raw_text="Sets and cardinality.",
+            has_equations_hint=False,
+            needs_vision_ocr=False,
+        )
+        with mock.patch.object(cc, "call_llm_json", return_value=data):
+            topic, _ = cc.compile_topic_chunk(chunk, [], subject="Mathematics", language="hi", grade_level="Class 11")
+        self.assertEqual(topic.explanations.locked_terms_used, ["Net Force"])
 
     def test_languages_and_subjects_endpoints(self):
         langs = TestClient(app).get("/api/languages").json()["languages"]

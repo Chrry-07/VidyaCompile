@@ -93,7 +93,8 @@ def parse_chapter_pdf(
         raise FileNotFoundError(f"PDF not found: {pdf_path}")
 
     original_pdf_kb = round(pdf_path.stat().st_size / 1024, 2)
-    doc = pymupdf.open(pdf_path)
+    # Open from bytes so corrupt PDFs never leave a locked OS file handle on Windows
+    doc = pymupdf.open(stream=pdf_path.read_bytes(), filetype="pdf")
 
     try:
         page_count = len(doc)
