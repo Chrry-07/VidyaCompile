@@ -20,7 +20,7 @@ from compiler.ai_generation.llm_client import call_llm_json
 from compiler.ingestion.lecture_stt import RawTranscriptSegment
 from compiler.ingestion.pdf_parser import ExtractedTopicChunk, ParsedPDFResult
 from compiler.neuro_symbolic.math_verifier import verify_lessons_math, verify_math_answer
-from compiler.neuro_symbolic.svg_generator import render_parametric_diagram
+from compiler.neuro_symbolic.svg_generator import SUPPORTED_DIAGRAM_TYPES, render_parametric_diagram
 from compiler.schemas import (
     ChapterSummary,
     DiagnosticQuestion,
@@ -229,9 +229,16 @@ STRICT PEDAGOGICAL & FORMATTING RULES:
 4. Calibrated Reading Levels:
    - `simplified_hi`: Short sentences (~10–15 words each), everyday relatable Indian analogy.
    - `exam_ready_hi`: Structured exam-ready explanation using precise key English terms.
-5. Equations & Diagrams:
+5. Equations & Visual Diagrams (ALL SUBJECTS):
    - Include `equation` ONLY when the topic genuinely contains a formula/equation (set to null for purely descriptive topics like History/Literature/Biology theory).
-   - For Physics force/motion topics, include `diagram` with `template_type` ("horizontal_block", "inclined_plane", "pulley", "force_vectors") and numeric `params`. For all other subjects/topics where a force diagram does not apply, set `diagram` to null.
+   - Include a deterministic `diagram` for ANY subject whenever a visual helps a learner grasp the concept — pick the best matching `template_type`:
+     * Physics: "horizontal_block", "inclined_plane", "pulley", "force_vectors", or "coordinate_graph" (v-t/x-t plots)
+     * Mathematics / Logic / Stats: "venn_diagram", "coordinate_graph", "bar_chart", or "concept_flow"
+     * Social Studies / History / Civics / Geography: "timeline", "bar_chart", "line_chart", or "concept_flow"
+     * Economics / Commerce: "coordinate_graph" (supply/demand), "bar_chart", "line_chart", or "concept_flow"
+     * Biology / Chemistry / Computer Science: "concept_flow" (horizontal or cycle), "venn_diagram", "line_chart", or "bar_chart"
+   - Set `diagram` to null ONLY if no diagram/graph/timeline/flow genuinely fits the topic.
+   - Give every topic a distinct, specific `title_hi` that reflects its exact section heading (never copy a generic previous title).
 6. SymPy Verifiable Math: Every numerical worked example, numerical diagnostic quiz, and numerical verification question MUST include a valid Python/SymPy arithmetic expression in `sympy_expression` (e.g. "(20 - 8) / 4") whose numeric result matches the correct answer. For purely conceptual/non-numerical questions, set `sympy_expression` to null.
 7. Misconception-to-Mastery: In `diagnostic_quiz`, EVERY wrong option (is_correct=false) MUST have a unique snake_case `misconception_id` that exists as a key inside `remediations`, with a simpler remediation, a micro worked example, and a paired isomorphic `verification_question`.
 
@@ -261,12 +268,52 @@ def compile_topic_chunk(
         locked_terms=terms_prompt,
     )
 
-    is_physics = "physics" in subject.lower()
-    diagram_instruction = (
-        '{\n    "template_type": "horizontal_block",\n    "title_hi": "Diagram title",\n    "params": {"mass_kg": 4, "force_right_n": 20, "force_left_n": 8, "friction_n": 0},\n    "steps": [\n      {"step_number": 1, "highlight_element_id": "block", "label_hi": "...", "explanation_hi": "..."},\n      {"step_number": 2, "highlight_element_id": "force-right", "label_hi": "...", "explanation_hi": "..."},\n      {"step_number": 3, "highlight_element_id": "force-net", "label_hi": "...", "explanation_hi": "..."}\n    ]\n  }'
-        if is_physics
-        else "null"
-    )
+    subj_low = subject.lower()
+    if "physics" in subj_low:
+        diagram_instruction = (
+            '{\n    "template_type": "horizontal_block",\n    "title_hi": "Diagram title in target language",\n'
+            '    "params": {"mass_kg": 4, "force_right_n": 20, "force_left_n": 8, "friction_n": 0},\n'
+            '    "steps": [\n'
+            '      {"step_number": 1, "highlight_element_id": "block", "label_hi": "...", "explanation_hi": "..."},\n'
+            '      {"step_number": 2, "highlight_element_id": "force-right", "label_hi": "...", "explanation_hi": "..."},\n'
+            '      {"step_number": 3, "highlight_element_id": "force-net", "label_hi": "...", "explanation_hi": "..."}\n    ]\n  }'
+        )
+    elif any(k in subj_low for k in ("math", "stat", "algebra", "calculus", "geometry", "logic")):
+        diagram_instruction = (
+            '{\n    "template_type": "venn_diagram",\n    "title_hi": "Diagram or graph title in target language",\n'
+            '    "params": {"left_label": "Set A", "right_label": "Set B", "left_items": ["4", "6"], "both_items": ["2"], "right_items": ["3", "5"], "outside_items": ["1"]},\n'
+            '    "steps": [\n'
+            '      {"step_number": 1, "highlight_element_id": "set-left", "label_hi": "...", "explanation_hi": "..."},\n'
+            '      {"step_number": 2, "highlight_element_id": "intersection", "label_hi": "...", "explanation_hi": "..."},\n'
+            '      {"step_number": 3, "highlight_element_id": "set-right", "label_hi": "...", "explanation_hi": "..."}\n    ]\n  }'
+        )
+    elif any(k in subj_low for k in ("hist", "social", "civic", "polit", "geo")):
+        diagram_instruction = (
+            '{\n    "template_type": "timeline",\n    "title_hi": "Timeline or chart title in target language",\n'
+            '    "params": {"events": [{"year": "1919", "title": "Event 1", "note": "Short note"}, {"year": "1930", "title": "Event 2", "note": "Short note"}, {"year": "1942", "title": "Event 3", "note": "Short note"}]},\n'
+            '    "steps": [\n'
+            '      {"step_number": 1, "highlight_element_id": "event-1", "label_hi": "...", "explanation_hi": "..."},\n'
+            '      {"step_number": 2, "highlight_element_id": "event-2", "label_hi": "...", "explanation_hi": "..."},\n'
+            '      {"step_number": 3, "highlight_element_id": "event-3", "label_hi": "...", "explanation_hi": "..."}\n    ]\n  }'
+        )
+    elif any(k in subj_low for k in ("econ", "commerce", "business", "account")):
+        diagram_instruction = (
+            '{\n    "template_type": "coordinate_graph",\n    "title_hi": "Graph or chart title in target language",\n'
+            '    "params": {"x_label": "Quantity", "y_label": "Price", "series": [{"label": "Demand", "points": [[1, 9], [5, 5], [9, 1]]}, {"label": "Supply", "points": [[1, 1], [5, 5], [9, 9]]}], "highlight_points": [{"x": 5, "y": 5, "label": "Equilibrium"}]},\n'
+            '    "steps": [\n'
+            '      {"step_number": 1, "highlight_element_id": "series-1", "label_hi": "...", "explanation_hi": "..."},\n'
+            '      {"step_number": 2, "highlight_element_id": "series-2", "label_hi": "...", "explanation_hi": "..."},\n'
+            '      {"step_number": 3, "highlight_element_id": "key-points", "label_hi": "...", "explanation_hi": "..."}\n    ]\n  }'
+        )
+    else:
+        diagram_instruction = (
+            '{\n    "template_type": "concept_flow",\n    "title_hi": "Diagram title in target language",\n'
+            '    "params": {"layout": "horizontal", "nodes": [{"label": "Step 1", "detail": "Input"}, {"label": "Step 2", "detail": "Process"}, {"label": "Step 3", "detail": "Output"}]},\n'
+            '    "steps": [\n'
+            '      {"step_number": 1, "highlight_element_id": "node-1", "label_hi": "...", "explanation_hi": "..."},\n'
+            '      {"step_number": 2, "highlight_element_id": "node-2", "label_hi": "...", "explanation_hi": "..."},\n'
+            '      {"step_number": 3, "highlight_element_id": "node-3", "label_hi": "...", "explanation_hi": "..."}\n    ]\n  }'
+        )
 
     user_prompt = f"""Compile this {subject} ({grade_level}) section into ONE complete VidyaCompile Topic JSON object in {profile["label"]}.
 
@@ -330,21 +377,35 @@ Return a single JSON object with these EXACT keys:
 Notes:
 - Set `sympy_expression` to a numeric arithmetic expression (e.g. "(20 - 5) / 5") ONLY when the answer is a single number. Leave it `null` for set-theory, proofs, definitions, or conceptual MCQs.
 - Only include terms in `locked_terms_used` that actually appear verbatim inside `simplified_hi` or `exam_ready_hi`.
+- Make `title_hi` specific to THIS section heading (distinct from other sections in the chapter).
+- Pick the single most helpful `diagram.template_type` from the list below; set `diagram` to `null` ONLY if no visual helps.
 
 Diagram params reference by template_type:
+Physics:
 - "horizontal_block": {{"mass_kg", "force_right_n", "force_left_n", "friction_n"}} -> ids: block, force-right, force-left, force-net
 - "inclined_plane": {{"mass_kg", "angle_deg", "friction_n"}} -> ids: incline, block, force-normal, force-gravity, force-friction, force-net
 - "pulley": {{"mass1_kg", "mass2_kg"}} -> ids: pulley-wheel, mass-1, mass-2, force-tension, force-weight, force-net
 - "force_vectors": {{"label", "right_n", "left_n", "up_n", "down_n"}} -> ids: block, force-up, force-down, force-right, force-left, force-net
+
+All subjects (Math, Social Studies, History, Civics, Geography, Economics, Biology, Chemistry, CS):
+- "venn_diagram": {{"left_label", "right_label", "left_items": [...], "right_items": [...], "both_items": [...], "outside_items": [...], "universal_label"}} -> ids: universal-set, set-left, set-right, intersection, outside-items
+- "coordinate_graph": {{"x_label", "y_label", "series": [{{"label", "points": [[x, y], ...]}}], "highlight_points": [{{"x", "y", "label"}}]}} -> ids: axes, series-1, series-2, series-3, key-points
+- "bar_chart": {{"x_label", "y_label", "unit", "bars": [{{"label", "value"}}]}} (non-negative values, max 8) -> ids: axes, bar-1..bar-n, summary-stats
+- "line_chart": {{"labels": [...], "values": [...], "y_label", "unit"}} OR {{"labels": [...], "series": [{{"label", "values": [...]}}], "y_label", "unit"}} -> ids: axes, trend-1, trend-2, data-points
+- "timeline": {{"events": [{{"year", "title", "note"}}]}} (2-6 events) -> ids: spine, event-1..event-n
+- "concept_flow": {{"layout": "horizontal"|"cycle", "nodes": [{{"label", "detail"}}]}} (2-6 nodes) -> ids: node-1..node-n, connectors
 
 Make sure EVERY wrong option's `misconception_id` has a complete entry in `remediations`!"""
 
     def _validate(data: Dict[str, Any]) -> None:
         _validate_topic_json(data)
         diagram = data.get("diagram")
-        if isinstance(diagram, dict):  # rejects zero or negative masses
+        if isinstance(diagram, dict):
+            ttype = str(diagram.get("template_type") or "").strip()
+            if ttype not in SUPPORTED_DIAGRAM_TYPES:
+                raise ContentError(f"unsupported diagram template_type '{ttype}'; use one of {list(SUPPORTED_DIAGRAM_TYPES)}")
             params = diagram.get("params") if isinstance(diagram.get("params"), dict) else {}
-            render_parametric_diagram(str(diagram.get("template_type")), params)
+            render_parametric_diagram(ttype, params)
 
     raw, _ = _call_validated(system_prompt, user_prompt, _validate)
     tid = chunk.chunk_id
@@ -417,45 +478,44 @@ Make sure EVERY wrong option's `misconception_id` has a complete entry in `remed
             )
         )
 
-    # --- C. Deterministic Parametric SVG Diagram (Step 4) ---
+    # --- C. Deterministic Parametric SVG Diagram (All Subjects) ---
     diagrams: List[DiagramWalkthrough] = []
     diag_raw = raw.get("diagram")
     if isinstance(diag_raw, dict):
-        ttype = str(diag_raw.get("template_type", "horizontal_block"))
-        if ttype not in ("horizontal_block", "inclined_plane", "pulley", "force_vectors"):
-            ttype = "horizontal_block"
-        params = diag_raw.get("params") if isinstance(diag_raw.get("params"), dict) else {}
-        diag_title = str(diag_raw.get("title_hi", f"{chunk.heading} Diagram"))
-        generated_svg = render_parametric_diagram(ttype, params, title_hi=diag_title)
+        ttype = str(diag_raw.get("template_type") or "").strip()
+        if ttype in SUPPORTED_DIAGRAM_TYPES:
+            params = diag_raw.get("params") if isinstance(diag_raw.get("params"), dict) else {}
+            diag_title = str(diag_raw.get("title_hi", f"{chunk.heading} Diagram"))
+            generated_svg = render_parametric_diagram(ttype, params, title_hi=diag_title)
 
-        diag_steps: List[DiagramStep] = []
-        raw_dsteps = diag_raw.get("steps", []) if isinstance(diag_raw.get("steps"), list) else []
-        for idx, dst in enumerate(raw_dsteps[:4], start=1):
-            elem_id = str(dst.get("highlight_element_id", ""))
-            if elem_id not in generated_svg.element_ids:
-                elem_id = generated_svg.element_ids[(idx - 1) % len(generated_svg.element_ids)]
-            d_expl = str(dst.get("explanation_hi", "")).strip() or generated_svg.aria_description
-            d_audio = f"audio/{tid}_diag_step{idx}.mp3"
-            tts_jobs.append({"text": d_expl, "audio_rel": d_audio, "caption_rel": None})
-            diag_steps.append(
-                DiagramStep(
-                    step_number=idx,
-                    highlight_element_id=elem_id,
-                    label_hi=str(dst.get("label_hi", f"Step {idx}")),
-                    explanation_hi=d_expl,
-                    audio_path=d_audio,
+            diag_steps: List[DiagramStep] = []
+            raw_dsteps = diag_raw.get("steps", []) if isinstance(diag_raw.get("steps"), list) else []
+            for idx, dst in enumerate(raw_dsteps[:4], start=1):
+                elem_id = str(dst.get("highlight_element_id", ""))
+                if elem_id not in generated_svg.element_ids:
+                    elem_id = generated_svg.element_ids[(idx - 1) % len(generated_svg.element_ids)]
+                d_expl = str(dst.get("explanation_hi", "")).strip() or generated_svg.aria_description
+                d_audio = f"audio/{tid}_diag_step{idx}.mp3"
+                tts_jobs.append({"text": d_expl, "audio_rel": d_audio, "caption_rel": None})
+                diag_steps.append(
+                    DiagramStep(
+                        step_number=idx,
+                        highlight_element_id=elem_id,
+                        label_hi=str(dst.get("label_hi", f"Step {idx}")),
+                        explanation_hi=d_expl,
+                        audio_path=d_audio,
+                    )
+                )
+            diagrams.append(
+                DiagramWalkthrough(
+                    diagram_id=f"{tid}_diag1",
+                    template_type=generated_svg.template_type,  # type: ignore[arg-type]
+                    title_hi=diag_title,
+                    aria_description=generated_svg.aria_description,
+                    svg_markup=generated_svg.svg_markup,
+                    steps=diag_steps,
                 )
             )
-        diagrams.append(
-            DiagramWalkthrough(
-                diagram_id=f"{tid}_diag1",
-                template_type=generated_svg.template_type,  # type: ignore[arg-type]
-                title_hi=diag_title,
-                aria_description=generated_svg.aria_description,
-                svg_markup=generated_svg.svg_markup,
-                steps=diag_steps,
-            )
-        )
 
     # --- D. Worked example ---
     worked_examples: List[WorkedExample] = []

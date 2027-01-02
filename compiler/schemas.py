@@ -105,7 +105,18 @@ class DiagramStep(BaseModel):
 
 class DiagramWalkthrough(BaseModel):
     diagram_id: str
-    template_type: Literal["horizontal_block", "inclined_plane", "pulley", "force_vectors"]
+    template_type: Literal[
+        "horizontal_block",
+        "inclined_plane",
+        "pulley",
+        "force_vectors",
+        "venn_diagram",
+        "coordinate_graph",
+        "bar_chart",
+        "line_chart",
+        "timeline",
+        "concept_flow",
+    ]
     title_hi: str
     aria_description: str = Field(..., description="Full text description for screen readers")
     svg_markup: str = Field(..., description="Deterministic parametric SVG with ARIA title/desc")

@@ -182,7 +182,13 @@
             "horizontal_block",
             "inclined_plane",
             "pulley",
-            "force_vectors"
+            "force_vectors",
+            "venn_diagram",
+            "coordinate_graph",
+            "bar_chart",
+            "line_chart",
+            "timeline",
+            "concept_flow"
           ],
           "title": "Template Type",
           "type": "string"
