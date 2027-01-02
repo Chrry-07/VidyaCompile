@@ -406,13 +406,13 @@ export const LAWS_OF_MOTION_BUNDLE: BundlePackage = {
                 key: 'C',
                 text_hi: 'हाँ, केवल तभी जब उसका mass 5 kg से ज़्यादा हो।',
                 is_correct: false,
-                misconception_id: 'impetus-misconception',
+                misconception_id: 'mass-threshold-misconception',
               },
               {
                 key: 'D',
                 text_hi: 'Force केवल उसकी दिशा ऊपर की ओर रखने में लगता है।',
                 is_correct: false,
-                misconception_id: 'impetus-misconception',
+                misconception_id: 'direction-force-misconception',
               },
             ],
             sympy_expression: '0',
@@ -441,6 +441,58 @@ export const LAWS_OF_MOTION_BUNDLE: BundlePackage = {
                   success_feedback_hi:
                     'शाबाश! बिल्कुल सही। शून्य External Force होने पर Inertia के कारण यान की Uniform Velocity 50 m/s ही बनी रहेगी।',
                   sympy_expression: '50 + 0 * 10',
+                  sympy_verified: true,
+                },
+              },
+              'mass-threshold-misconception': {
+                misconception_id: 'mass-threshold-misconception',
+                diagnosis_label_en: 'Mass threshold confusion: thinking heavy objects need continuous Force',
+                diagnosis_label_hi: 'Mass भ्रम: भारी वस्तु को चलाते रहने के लिए लगातार Force चाहिए',
+                simpler_explanation_hi:
+                  'चाहे वस्तु 1 kg की हो या 1000 kg की — एक बार Uniform Velocity मिल जाने के बाद, बिना Friction के किसी भी mass को चलाते रहने के लिए Net Force शून्य ही चाहिए। ज़्यादा mass का मतलब ज़्यादा Inertia है, यानी गति को बदलना या रोकना और कठिन होता है!',
+                audio_path: 'audio/rem_impetus.mp3',
+                caption_path: 'captions/rem_impetus.vtt',
+                micro_worked_example_hi:
+                  'अंतरिक्ष में एक भारी satellite (500 kg) और एक हल्की गेंद (1 kg) दोनों बिना इंजन चलाए एक जैसी Uniform Velocity से चलते रहते हैं। दोनों पर Net Force = 0 है।',
+                verification_question: {
+                  prompt_hi:
+                    'पुनः जाँच: Friction-free सतह पर एक 50 kg का ब्लॉक और एक 2 kg का ब्लॉक दोनों 10 m/s की Uniform Velocity से चल रहे हैं। किस पर ज़्यादा continuous Force चाहिए?',
+                  options: {
+                    A: '50 kg ब्लॉक पर ज़्यादा Force चाहिए।',
+                    B: '2 kg ब्लॉक पर ज़्यादा Force चाहिए।',
+                    C: 'दोनों में से किसी पर नहीं — दोनों के लिए Net Force = 0 N।',
+                    D: '50 kg ब्लॉक को कम से कम 50 N लगातार चाहिए।',
+                  },
+                  correct_key: 'C',
+                  success_feedback_hi:
+                    'बिल्कुल सही! First Law सभी mass के लिए बराबर लागू होता है — Uniform Velocity बनाए रखने के लिए Net Force = 0 चाहिए।',
+                  sympy_expression: '0',
+                  sympy_verified: true,
+                },
+              },
+              'direction-force-misconception': {
+                misconception_id: 'direction-force-misconception',
+                diagnosis_label_en: 'Direction confusion: thinking straight-line motion needs a guide Force',
+                diagnosis_label_hi: 'दिशा का भ्रम: सीधी रेखा में चलते रहने के लिए Force चाहिए',
+                simpler_explanation_hi:
+                  'दिशा को सीधा बनाए रखने के लिए Force नहीं चाहिए — दिशा मोड़ने (change करने) के लिए External Force चाहिए! बिना Net Force के कोई वस्तु न तो मुड़ती है और न ही अपनी speed बदलती है।',
+                audio_path: 'audio/rem_impetus.mp3',
+                caption_path: 'captions/rem_impetus.vtt',
+                micro_worked_example_hi:
+                  'जब कोई गेंद एक सीधी frictionless पटरी पर लुढ़कती है, वह अपने आप सीधी चलती रहती है। उसे केवल तभी Force की ज़रूरत होती है जब आप उसे दाएँ, बाएँ या ऊपर मोड़ना चाहते हैं।',
+                verification_question: {
+                  prompt_hi:
+                    'पुनः जाँच: कोई वस्तु सीधी रेखा में Uniform Velocity से जा रही है। उस पर External Force कब लगाना पड़ेगा?',
+                  options: {
+                    A: 'उसी सीधी रेखा में आगे बढ़ते रहने के लिए।',
+                    B: 'केवल उसकी speed या दिशा बदलने के लिए।',
+                    C: 'जब वह हर 10 मीटर पूरी कर ले।',
+                    D: 'हमेशा ऊपर की दिशा में।',
+                  },
+                  correct_key: 'B',
+                  success_feedback_hi:
+                    'शानदार! External Force केवल state बदलने (speed या direction में परिवर्तन) के लिए आवश्यक होता है।',
+                  sympy_expression: '0',
                   sympy_verified: true,
                 },
               },
@@ -750,7 +802,7 @@ export const LAWS_OF_MOTION_BUNDLE: BundlePackage = {
             options: [
               {
                 key: 'A',
-                text_hi: 'क्योंकि दोनों forces एक ही वस्तु पर लगकर cancel नहीं होते।',
+                text_hi: 'क्योंकि Action और Reaction एक ही वस्तु पर लगकर cancel हो जाते हैं।',
                 is_correct: false,
                 misconception_id: 'cancel-misconception',
               },
@@ -764,13 +816,13 @@ export const LAWS_OF_MOTION_BUNDLE: BundlePackage = {
                 key: 'C',
                 text_hi: 'क्योंकि घोड़ा हमेशा गाड़ी से ज़्यादा भारी होता है।',
                 is_correct: false,
-                misconception_id: 'cancel-misconception',
+                misconception_id: 'heavier-wins-misconception',
               },
               {
                 key: 'D',
                 text_hi: 'क्योंकि Action बल हमेशा Reaction बल से बड़ा होता है।',
                 is_correct: false,
-                misconception_id: 'cancel-misconception',
+                misconception_id: 'unequal-pair-misconception',
               },
             ],
             sympy_expression: null,
@@ -799,6 +851,58 @@ export const LAWS_OF_MOTION_BUNDLE: BundlePackage = {
                   success_feedback_hi:
                     'बहुत बढ़िया! रॉकेट गैसों को नीचे फेंकता है (Action गैस पर) और गैसें रॉकेट को ऊपर धकेलती हैं (Reaction रॉकेट पर)।',
                   sympy_expression: null,
+                  sympy_verified: true,
+                },
+              },
+              'heavier-wins-misconception': {
+                misconception_id: 'heavier-wins-misconception',
+                diagnosis_label_en: 'Mass bias: thinking the heavier object pushes harder',
+                diagnosis_label_hi: 'भार का भ्रम: भारी वस्तु ज़्यादा Force लगाती है',
+                simpler_explanation_hi:
+                  'यह बात चौंकाती है, लेकिन Newton\'s Third Law के अनुसार Action और Reaction का परिमाण हमेशा बराबर होता है — चाहे एक वस्तु भारी हो या हल्की! गाड़ी आगे इसलिए बढ़ती है क्योंकि ज़मीन घोड़े के पैरों को आगे की दिशा में Friction बल देती है।',
+                audio_path: 'audio/rem_cancel.mp3',
+                caption_path: 'captions/rem_cancel.vtt',
+                micro_worked_example_hi:
+                  'जब एक भारी ट्रक छोटी कार से टकराता है, दोनों पर टकराव का Force बराबर लगता है; लेकिन छोटी कार का mass कम होने से उसका Acceleration ज़्यादा होता है।',
+                verification_question: {
+                  prompt_hi:
+                    'पुनः जाँच: यदि पृथ्वी (बहुत भारी) एक सेब (हल्का) को नीचे खींचती है, तो सेब पृथ्वी को कितने Force से ऊपर खींचता है?',
+                  options: {
+                    A: 'शून्य Force से।',
+                    B: 'बहुत कम Force से।',
+                    C: 'बिल्कुल बराबर Force से, विपरीत दिशा में।',
+                    D: 'पृथ्वी के भार से ज़्यादा Force से।',
+                  },
+                  correct_key: 'C',
+                  success_feedback_hi:
+                    'शाबाश! सेब और पृथ्वी एक-दूसरे पर बिल्कुल बराबर और विपरीत Force लगाते हैं; पृथ्वी का mass बहुत ज़्यादा होने से उसका हिलना नज़र नहीं आता।',
+                  sympy_expression: null,
+                  sympy_verified: true,
+                },
+              },
+              'unequal-pair-misconception': {
+                misconception_id: 'unequal-pair-misconception',
+                diagnosis_label_en: 'Magnitude error: thinking Action is stronger than Reaction',
+                diagnosis_label_hi: 'परिमाण त्रुटि: Action बल को Reaction से बड़ा समझना',
+                simpler_explanation_hi:
+                  'Newton\'s Third Law हमेशा बराबर जोड़ी देता है: F_AB = −F_BA। अगर Action बल Reaction से बड़ा होता, तो पूरी physics टूट जाती! गति शुरू होने का कारण बल का बड़ा होना नहीं, बल्कि घोड़े + गाड़ी पर लगने वाला कुल External Friction है।',
+                audio_path: 'audio/rem_cancel.mp3',
+                caption_path: 'captions/rem_cancel.vtt',
+                micro_worked_example_hi:
+                  'दीवार को 20 N से धक्का देने पर दीवार भी आपके हाथ पर ठीक 20 N विपरीत Force लगाती है — 19 N नहीं, 21 N नहीं!',
+                verification_question: {
+                  prompt_hi:
+                    'पुनः जाँच: आप मेज़ पर नीचे की ओर 15 N का Force लगाते हैं। मेज़ आपके हाथ पर कितना Reaction Force लगाएगी?',
+                  options: {
+                    A: '10 N ऊपर की ओर।',
+                    B: '15 N ऊपर की ओर (बिल्कुल बराबर और विपरीत)।',
+                    C: '30 N ऊपर की ओर।',
+                    D: '0 N क्योंकि मेज़ स्थिर है।',
+                  },
+                  correct_key: 'B',
+                  success_feedback_hi:
+                    'बिल्कुल सही! प्रत्येक Action के लिए ठीक बराबर और विपरीत Reaction लगता है (15 N ऊपर)।',
+                  sympy_expression: '15',
                   sympy_verified: true,
                 },
               },

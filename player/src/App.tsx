@@ -64,11 +64,18 @@ function touchStreak(prev: UserProgress): { streakDays: number; lastActiveDate: 
 }
 
 export function App() {
-  const [route, setRoute] = useState<NavRoute>('dashboard')
+  const [route, setRoute] = useState<NavRoute>(() => {
+    if (typeof window === 'undefined') return 'dashboard'
+    const view = new URLSearchParams(window.location.search).get('view')
+    if (view === 'lesson' || view === 'mastery' || view === 'doubts') return view
+    return 'dashboard'
+  })
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [isOffline, setIsOffline] = useState(
     typeof navigator !== 'undefined' ? !navigator.onLine : false,
   )
+  const [simulatedOffline, setSimulatedOffline] = useState(false)
+  const effectiveOffline = isOffline || simulatedOffline
   const [storage, setStorage] = useState<StorageInfo>({
     usageMB: 0.6,
     quotaMB: 500,
@@ -154,7 +161,7 @@ export function App() {
     }
   }, [])
 
-  // Apply Accessibility & Theme Tokens onto <html>
+  // Apply Accessibility, Theme Tokens & Dynamic PWA theme-color onto <html>
   useEffect(() => {
     const root = document.documentElement
     root.setAttribute('data-theme', settings.highContrastDark ? 'dark' : 'light')
@@ -162,6 +169,10 @@ export function App() {
     root.style.setProperty('--vc-font-scale', String(settings.fontSizeScale))
     root.style.setProperty('--vc-line-height', String(settings.lineHeight))
     root.style.setProperty('--vc-letter-spacing', `${settings.letterSpacing}em`)
+    const metaTheme = document.querySelector('meta[name="theme-color"]')
+    if (metaTheme) {
+      metaTheme.setAttribute('content', settings.highContrastDark ? '#0F172A' : '#F9F6F0')
+    }
   }, [settings])
 
   // Reading Ruler tracking
@@ -195,9 +206,11 @@ export function App() {
   }, [allBundles, activeBundleId])
 
   const dueRevisionCount = useMemo(() => {
+    const now = Date.now()
     return activeBundle.lessons.flashcards.filter((fc) => {
-      const box = leitnerMap[fc.card_id]?.box ?? 1
-      return box === 1
+      const state = leitnerMap[fc.card_id]
+      if (!state || state.box === 1) return true
+      return new Date(state.nextReviewAt).getTime() <= now
     }).length
   }, [activeBundle.lessons.flashcards, leitnerMap])
 
@@ -343,10 +356,11 @@ export function App() {
       const nextBox: 1 | 2 | 3 = remembered
         ? (Math.min(3, currentBox + 1) as 1 | 2 | 3)
         : 1
+      const intervalDays = nextBox === 1 ? 1 : nextBox === 2 ? 3 : 7
       const nextState: LeitnerCardState = {
         cardId,
         box: nextBox,
-        nextReviewAt: new Date(Date.now() + nextBox * 86400000).toISOString(),
+        nextReviewAt: new Date(Date.now() + intervalDays * 86400000).toISOString(),
         reviews: (prev[cardId]?.reviews ?? 0) + 1,
       }
       void saveLeitnerState(nextState)
@@ -392,7 +406,7 @@ export function App() {
       <Sidebar
         activeRoute={route}
         onNavigate={(next) => setRoute(next)}
-        isOffline={isOffline}
+        isOffline={effectiveOffline}
         storage={storage}
         queuedDoubtsCount={queuedDoubts.length}
         mobileOpen={mobileMenuOpen}
@@ -401,10 +415,13 @@ export function App() {
 
       <div className="vc-main">
         <TopBar
+          activeRoute={route}
           searchQuery={globalSearch}
           onSearchChange={setGlobalSearch}
           onSearchSubmit={handleGlobalSearchSubmit}
-          isOffline={isOffline}
+          isOffline={effectiveOffline}
+          simulatedOffline={simulatedOffline}
+          onToggleOfflineSim={() => setSimulatedOffline((v) => !v)}
           storage={storage}
           highContrastDark={settings.highContrastDark}
           onToggleDark={() =>
@@ -441,6 +458,7 @@ export function App() {
 
           {route === 'compile' && (
             <CompileView
+              isOffline={effectiveOffline}
               onImportBundle={handleImportBundle}
               onOpenLesson={() => setRoute('lesson')}
             />
@@ -533,7 +551,7 @@ export function App() {
             <SettingsView
               manifest={activeBundle.manifest}
               storage={storage}
-              isOffline={isOffline}
+              isOffline={effectiveOffline}
               settings={settings}
               onToggleDark={() =>
                 updateSettings({ highContrastDark: !settings.highContrastDark })

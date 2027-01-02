@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft,
   BookOpen,
@@ -7,14 +7,16 @@ import {
   ChevronUp,
   Circle,
   Clock,
+  Mic,
+  MicOff,
   Sparkles,
-  WifiOff,
 } from 'lucide-react'
 import { AudioBar } from '../components/AudioBar'
 import { EquationStepper } from '../components/EquationStepper'
 import { FbdSvgStepper } from '../components/FbdSvgStepper'
 import { LockedText } from '../components/LockedTermPill'
 import { devanagariToHinglish } from '../offline/transliterate'
+import { isVoiceRecognitionSupported, startVoiceListen, type VoiceListenHandle } from '../offline/voiceInput'
 import {
   LANGUAGE_LABELS,
   type AccessibilitySettings,
@@ -25,6 +27,19 @@ import {
   type NavRoute,
   type UserProgress,
 } from '../types/bundle'
+
+const DIAGRAM_LABELS: Record<string, string> = {
+  horizontal_block: 'Free-Body Diagram',
+  inclined_plane: 'Free-Body Diagram',
+  pulley: 'Pulley System Diagram',
+  force_vectors: 'Force Vector Diagram',
+  venn_diagram: 'Venn Diagram',
+  coordinate_graph: 'Coordinate Graph',
+  bar_chart: 'Bar Chart',
+  line_chart: 'Trend Line Chart',
+  timeline: 'Visual Timeline',
+  concept_flow: 'Concept Flow Diagram',
+}
 
 interface LessonPlayerViewProps {
   bundle: BundlePackage
@@ -94,32 +109,85 @@ export function LessonPlayerView({
       : topic.explanations.exam_ready_caption_path
 
   const nextTopic = topics[topicIdx + 1]
+  const [voiceListening, setVoiceListening] = useState(false)
+  const [voiceStatus, setVoiceStatus] = useState<string | null>(null)
+  const voiceRef = useRef<VoiceListenHandle | null>(null)
+  const voiceSupported = isVoiceRecognitionSupported()
+
+  useEffect(() => {
+    return () => voiceRef.current?.stop()
+  }, [])
+
+  const handleVoiceCommand = () => {
+    if (voiceListening) {
+      voiceRef.current?.stop()
+      setVoiceListening(false)
+      return
+    }
+    setVoiceStatus('Listening… say "Simpler", "Exam", "Next", or "Quiz".')
+    setVoiceListening(true)
+    voiceRef.current = startVoiceListen({
+      lang: 'en-IN',
+      onResult: (raw) => {
+        const cmd = raw.toLowerCase()
+        if (cmd.includes('simpl') || cmd.includes('easy')) {
+          onModeChange('simplified')
+          setVoiceStatus(`Voice: "${raw}" → switched to Simplified mode`)
+        } else if (cmd.includes('exam') || cmd.includes('board')) {
+          onModeChange('exam_ready')
+          setVoiceStatus(`Voice: "${raw}" → switched to Exam-Ready mode`)
+        } else if (cmd.includes('next') && nextTopic) {
+          onSelectTopic(nextTopic.topic_id)
+          setVoiceStatus(`Voice: "${raw}" → opened ${nextTopic.title_en}`)
+        } else if (cmd.includes('quiz') || cmd.includes('check') || cmd.includes('test')) {
+          setVoiceStatus(`Voice: "${raw}" → opening Concept Check`)
+          onNavigate('mastery')
+        } else if (cmd.includes('doubt')) {
+          onNavigate('doubts')
+        } else {
+          setVoiceStatus(`Heard "${raw}" — try "Simpler", "Exam", "Next", "Quiz", or "Doubt".`)
+        }
+      },
+      onError: (msg) => setVoiceStatus(msg),
+      onEnd: () => {
+        setVoiceListening(false)
+        voiceRef.current = null
+      },
+    })
+  }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {/* Breadcrumb + Header + 3 Tinted Badges */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.8rem', color: 'var(--vc-text-muted)' }}>
-          <button
-            type="button"
-            onClick={() => onNavigate('dashboard')}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 4,
-              border: 'none',
-              background: 'transparent',
-              color: 'var(--vc-text)',
-              fontWeight: 600,
-              padding: 0,
-            }}
-          >
-            <ArrowLeft size={15} /> Dashboard
-          </button>
-          <span>/</span>
-          <span>{bundle.manifest.chapter_title}</span>
-          <span>/</span>
-          <span style={{ color: 'var(--vc-orange-dark)', fontWeight: 600 }}>{topic.title_en}</span>
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, fontSize: '0.8rem', color: 'var(--vc-text-muted)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={() => onNavigate('dashboard')}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+                border: 'none',
+                background: 'transparent',
+                color: 'var(--vc-text)',
+                fontWeight: 600,
+                padding: 0,
+              }}
+            >
+              <ArrowLeft size={15} /> Dashboard
+            </button>
+            <span>/</span>
+            <span>{bundle.manifest.chapter_title}</span>
+            <span>/</span>
+            <span style={{ color: 'var(--vc-orange-dark)', fontWeight: 600 }}>{topic.title_en}</span>
+          </div>
+          <span className="vc-pill vc-pill-muted" style={{ fontSize: '0.74rem' }}>
+            {bundle.manifest.subject}
+            {bundle.manifest.grade_level ? ` · ${bundle.manifest.grade_level}` : ''} ·{' '}
+            {LANGUAGE_LABELS[displayLang]}
+          </span>
         </div>
 
         <div className="vc-page-head">
@@ -134,16 +202,13 @@ export function LessonPlayerView({
             <span className="vc-pill vc-pill-gold tabular-nums">
               <Clock size={13} /> {totalMinutes} min
             </span>
-            <span className="vc-pill vc-pill-muted">
-              <WifiOff size={13} /> Offline Ready
-            </span>
           </div>
         </div>
       </div>
 
       {/* Split Layout: Left Main Content, Right Chapter Navigation */}
       <div className="vc-lesson-split">
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
           {/* Section A: English Concept Box (only shown if topic provides concept_en) */}
           {topic.concept_en && (
             <section
@@ -170,14 +235,18 @@ export function LessonPlayerView({
           )}
 
           {/* Section B: Explanation with Language Switcher (Hindi / Hinglish / English) + Reading Level Toggle */}
-          <section className="vc-panel" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <section className="vc-panel vc-lesson-card">
             <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
               <div>
                 <h2 style={{ fontSize: '1.08rem', fontWeight: 700 }}>
-                  Explanation
+                  {displayLang === 'hi'
+                    ? 'Same Concept in Everyday Hindi'
+                    : displayLang === 'hi-en'
+                      ? 'Same Concept in Hinglish'
+                      : 'Explanation in English'}
                 </h2>
                 <p style={{ fontSize: '0.78rem', color: 'var(--vc-text-muted)' }}>
-                  Tap any underlined key term for its meaning, pronunciation, and audio.
+                  Exam-critical terms stay locked — tap any highlighted term for its meaning, phonetics &amp; audio.
                 </p>
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
@@ -212,8 +281,38 @@ export function LessonPlayerView({
                     Exam-Ready
                   </button>
                 </div>
+                <button
+                  type="button"
+                  className={`vc-btn vc-btn-sm ${voiceListening ? 'vc-btn-primary' : 'vc-btn-outline'}`}
+                  onClick={handleVoiceCommand}
+                  aria-pressed={voiceListening}
+                  title={
+                    voiceSupported
+                      ? 'Voice commands: "Simpler", "Exam", "Next", "Quiz"'
+                      : 'Browser voice commands unavailable — tap controls directly'
+                  }
+                >
+                  {voiceListening ? <MicOff size={14} /> : <Mic size={14} />}
+                  <span>{voiceListening ? 'Listening…' : 'Voice'}</span>
+                </button>
               </div>
             </div>
+
+            {voiceStatus && (
+              <div
+                role="status"
+                style={{
+                  fontSize: '0.78rem',
+                  color: 'var(--vc-text-secondary)',
+                  background: 'var(--vc-surface-soft)',
+                  borderRadius: 10,
+                  padding: '6px 10px',
+                  border: '1px solid var(--vc-border)',
+                }}
+              >
+                {voiceStatus}
+              </div>
+            )}
 
             {!isNativeLang && (
               <div
@@ -247,14 +346,8 @@ export function LessonPlayerView({
             )}
 
             <div
+              className="vc-lesson-prose"
               lang={displayLang === 'hi' ? 'hi' : 'en'}
-              style={{
-                background: 'var(--vc-surface-soft)',
-                borderRadius: 16,
-                padding: '16px 18px',
-                border: '1.5px solid var(--vc-border)',
-                fontSize: '1.02rem',
-              }}
             >
               <LockedText
                 text={explanationText}
@@ -289,7 +382,7 @@ export function LessonPlayerView({
           </section>
 
           {/* Section C: Audio Player (Real bundled Hindi MP3 + WordBoundary captions when available) */}
-          <section className="vc-panel" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <section className="vc-panel vc-lesson-card">
             <h2 style={{ fontSize: '1.06rem', fontWeight: 700 }}>
               Audio & Transcript
             </h2>
@@ -313,7 +406,7 @@ export function LessonPlayerView({
 
           {/* Section D: Equation Walkthrough (KaTeX + MathML + Worked Example) */}
           {topic.equations.length > 0 && (
-            <section className="vc-panel" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <section className="vc-panel vc-lesson-card">
               <h2 style={{ fontSize: '1.06rem', fontWeight: 700 }}>
                 Equation Walkthrough
               </h2>
@@ -327,11 +420,11 @@ export function LessonPlayerView({
             </section>
           )}
 
-          {/* Section E: Lightweight Parametric SVG Free-Body Diagram */}
+          {/* Section E: Lightweight Parametric Accessible Diagram */}
           {topic.diagrams.length > 0 && (
-            <section className="vc-panel" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <section className="vc-panel vc-lesson-card">
               <h2 style={{ fontSize: '1.06rem', fontWeight: 700 }}>
-                Free-Body Diagram
+                {DIAGRAM_LABELS[topic.diagrams[0].template_type] ?? 'Visual Diagram'}
               </h2>
               <FbdSvgStepper
                 bundleId={bundle.manifest.bundle_id}
@@ -482,7 +575,7 @@ export function LessonPlayerView({
             </button>
             <button
               type="button"
-              className="vc-btn vc-btn-primary vc-btn-sm"
+              className="vc-btn vc-btn-outline vc-btn-sm"
               style={{ width: '100%' }}
               onClick={() => onNavigate('mastery')}
             >

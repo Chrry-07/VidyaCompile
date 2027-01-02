@@ -24,7 +24,10 @@ export function LockedText({
 
   const pattern =
     sortedTerms.length > 0
-      ? new RegExp(`\\b((?:${sortedTerms.map((t) => escapeRegExp(t.term_en)).join('|')})(?:es|s)?)\\b`, 'gi')
+      ? new RegExp(
+          `(?<![A-Za-z0-9-])((?:${sortedTerms.map((t) => escapeRegExp(t.term_en)).join('|')})(?:es|s)?)(?![A-Za-z0-9-])`,
+          'gi',
+        )
       : null
 
   const findGlossaryMatch = (raw: string): GlossaryItem | undefined => {

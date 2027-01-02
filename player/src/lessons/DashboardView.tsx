@@ -124,7 +124,7 @@ export function DashboardView({
           style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 14, padding: 18 }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span className="vc-pill vc-pill-muted">Offline Ready</span>
+            <span className="vc-pill vc-pill-muted">Local ZIP Library</span>
             <FolderKanban size={18} color="#3D6DB5" aria-hidden="true" />
           </div>
           <div>
@@ -154,7 +154,12 @@ export function DashboardView({
           style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 14, padding: 18 }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span className="vc-pill vc-pill-blue">Leitner Queue</span>
+            <span
+              className="vc-pill vc-pill-blue"
+              title="Spaced-repetition flashcard boxes: missed concepts stay in Box 1 for earlier recall"
+            >
+              Spaced Review
+            </span>
             <RotateCcw size={17} color="#3D6DB5" aria-hidden="true" />
           </div>
           <div>
@@ -166,7 +171,7 @@ export function DashboardView({
             </p>
           </div>
           <div style={{ fontSize: '0.78rem', color: 'var(--vc-text-secondary)' }}>
-            Active-recall Hindi-English flashcards
+            Leitner spaced-repetition flashcards
           </div>
           <button
             type="button"

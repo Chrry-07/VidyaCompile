@@ -29,9 +29,9 @@ interface SidebarProps {
 
 const PRIMARY_ITEMS: Array<{ id: NavRoute; label: string; icon: typeof Home }> = [
   { id: 'dashboard', label: 'Dashboard', icon: Home },
-  { id: 'bundles', label: 'My Study Bundles', icon: FolderKanban },
-  { id: 'compile', label: 'Compile New Chapter', icon: UploadCloud },
-  { id: 'progress', label: 'Learning Progress', icon: TrendingUp },
+  { id: 'bundles', label: 'Study Bundles', icon: FolderKanban },
+  { id: 'compile', label: 'Compile PDF', icon: UploadCloud },
+  { id: 'progress', label: 'Progress', icon: TrendingUp },
   { id: 'doubts', label: 'Doubt Bank', icon: HelpCircle },
   { id: 'glossary', label: 'Glossary', icon: BookMarked },
   { id: 'accessibility', label: 'Accessibility', icon: Accessibility },

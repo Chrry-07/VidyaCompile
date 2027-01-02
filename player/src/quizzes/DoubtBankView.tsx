@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import MiniSearch from 'minisearch'
-import { ChevronDown, ChevronUp, Clock, PlusCircle, Search, Trash2, Volume2 } from 'lucide-react'
+import { ChevronDown, ChevronUp, Clock, Mic, MicOff, PlusCircle, Search, Trash2, Volume2 } from 'lucide-react'
 import { playBundledOrFallback } from '../offline/audioSynth'
+import { isVoiceRecognitionSupported, startVoiceListen, type VoiceListenHandle } from '../offline/voiceInput'
 import type { BundlePackage, QueuedDoubt } from '../types/bundle'
 
 interface DoubtBankViewProps {
@@ -33,6 +34,36 @@ export function DoubtBankView({
   const [newDoubtText, setNewDoubtText] = useState('')
   const [newDoubtTopic, setNewDoubtTopic] = useState(bundle.lessons.topics[0]?.topic_id ?? '')
   const [savedToast, setSavedToast] = useState(false)
+  const [listening, setListening] = useState(false)
+  const [voiceNote, setVoiceNote] = useState<string | null>(null)
+  const voiceRef = useRef<VoiceListenHandle | null>(null)
+  const voiceSupported = isVoiceRecognitionSupported()
+
+  useEffect(() => {
+    return () => voiceRef.current?.stop()
+  }, [])
+
+  const handleToggleVoiceSearch = () => {
+    if (listening) {
+      voiceRef.current?.stop()
+      setListening(false)
+      return
+    }
+    setVoiceNote(null)
+    setListening(true)
+    voiceRef.current = startVoiceListen({
+      lang: bundle.manifest.language === 'hi' ? 'hi-IN' : 'en-IN',
+      onResult: (transcript) => {
+        setQuery(transcript)
+        setVoiceNote(`Heard: "${transcript}"`)
+      },
+      onError: (msg) => setVoiceNote(msg),
+      onEnd: () => {
+        setListening(false)
+        voiceRef.current = null
+      },
+    })
+  }
 
   useEffect(() => {
     setQuery(initialQuery)
@@ -93,7 +124,7 @@ export function DoubtBankView({
         <div>
           <h1 className="vc-page-title">Doubt Bank</h1>
           <p className="vc-page-sub">
-            Search common Physics questions in Hindi or English, or save a question to review later.
+            Search common chapter questions in Hindi, Hinglish, or English, or save a question to review later.
           </p>
         </div>
         <span className="vc-pill vc-pill-muted">Offline</span>
@@ -101,7 +132,7 @@ export function DoubtBankView({
 
       {/* Offline Search + Filter Pills */}
       <div className="vc-panel" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div className="vc-search-wrap" style={{ maxWidth: '100%' }}>
+        <div className="vc-search-wrap" style={{ maxWidth: '100%', gap: 6 }}>
           <input
             type="search"
             value={query}
@@ -109,10 +140,36 @@ export function DoubtBankView({
             placeholder="Search any concept in Hindi, Hinglish, or English..."
             aria-label="Fuzzy search offline doubts"
           />
+          <button
+            type="button"
+            className="vc-icon-btn"
+            style={{
+              width: 32,
+              height: 32,
+              borderColor: listening ? 'var(--vc-orange)' : 'var(--vc-border)',
+              background: listening ? 'var(--vc-orange-tint)' : 'var(--vc-surface)',
+              color: listening ? 'var(--vc-orange-dark)' : 'var(--vc-text)',
+            }}
+            onClick={handleToggleVoiceSearch}
+            aria-pressed={listening}
+            aria-label={listening ? 'Stop voice search' : 'Search doubts by voice'}
+            title={
+              voiceSupported
+                ? 'Search doubts by voice (uses browser SpeechRecognition)'
+                : 'Voice API unavailable in this browser — tap for tip or use keyboard dictation'
+            }
+          >
+            {listening ? <MicOff size={15} /> : <Mic size={15} />}
+          </button>
           <span className="vc-search-btn" aria-hidden="true">
             <Search size={15} />
           </span>
         </div>
+        {voiceNote && (
+          <div role="status" style={{ fontSize: '0.78rem', color: 'var(--vc-text-secondary)', fontWeight: 500 }}>
+            {voiceNote}
+          </div>
+        )}
 
         <div className="vc-tabs">
           <button
@@ -247,7 +304,7 @@ export function DoubtBankView({
               className="vc-textarea"
               value={newDoubtText}
               onChange={(e) => setNewDoubtText(e.target.value)}
-              placeholder="Write your physics doubt in Hindi or English..."
+              placeholder="Write your doubt in Hindi, Hinglish, or English..."
               aria-label="Write your doubt"
               required
             />

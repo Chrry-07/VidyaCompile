@@ -1,13 +1,30 @@
 import { useEffect, useState } from 'react'
-import { Bell, HardDrive, Menu, Moon, Search, Sun, Wifi, WifiOff } from 'lucide-react'
+import { Bell, HardDrive, Menu, Moon, Search, Sun, Wifi, WifiOff, X } from 'lucide-react'
 import { formatMB, type StorageInfo } from '../offline/storage'
 import type { NavRoute } from '../types/bundle'
 
+const ROUTE_TITLES: Record<NavRoute, string> = {
+  dashboard: 'VidyaCompile',
+  bundles: 'Study Bundles',
+  compile: 'Compile PDF',
+  progress: 'Progress',
+  doubts: 'Doubt Bank',
+  glossary: 'Glossary',
+  accessibility: 'Accessibility',
+  settings: 'Settings',
+  lesson: 'Lesson Player',
+  diagnostic: 'Pre-Flight Check',
+  mastery: 'Concept Check',
+}
+
 interface TopBarProps {
+  activeRoute: NavRoute
   searchQuery: string
   onSearchChange: (q: string) => void
   onSearchSubmit: () => void
   isOffline: boolean
+  simulatedOffline: boolean
+  onToggleOfflineSim: () => void
   storage: StorageInfo
   highContrastDark: boolean
   onToggleDark: () => void
@@ -18,10 +35,13 @@ interface TopBarProps {
 }
 
 export function TopBar({
+  activeRoute,
   searchQuery,
   onSearchChange,
   onSearchSubmit,
   isOffline,
+  simulatedOffline,
+  onToggleOfflineSim,
   storage,
   highContrastDark,
   onToggleDark,
@@ -31,6 +51,7 @@ export function TopBar({
   queuedDoubtsCount,
 }: TopBarProps) {
   const [notifOpen, setNotifOpen] = useState(false)
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false)
 
   useEffect(() => {
     if (!notifOpen) return
@@ -42,23 +63,25 @@ export function TopBar({
   }, [notifOpen])
 
   return (
-    <header className="vc-topbar">
-      <div className="vc-topbar-left">
+    <header className={`vc-topbar ${mobileSearchOpen ? 'is-search-open' : ''}`}>
+      <div className="vc-topbar-left" style={{ minWidth: 0, flex: '0 1 auto' }}>
         <button
           type="button"
           className="vc-mobile-menu-btn"
           onClick={onOpenMobileMenu}
           aria-label="Open navigation menu"
         >
-          <Menu size={19} />
+          <Menu size={20} />
         </button>
         <div className="vc-greeting">Welcome back</div>
+        <div className="vc-mobile-title">{ROUTE_TITLES[activeRoute]}</div>
       </div>
 
       <form
         className="vc-search-wrap"
         onSubmit={(e) => {
           e.preventDefault()
+          setMobileSearchOpen(false)
           onSearchSubmit()
         }}
         role="search"
@@ -67,7 +90,7 @@ export function TopBar({
           type="search"
           value={searchQuery}
           onChange={(e) => onSearchChange(e.target.value)}
-          placeholder="Search terms, concepts, doubts..."
+          placeholder="Search terms or doubts..."
           aria-label="Search glossary terms and doubts"
         />
         <button type="submit" className="vc-search-btn" aria-label="Search">
@@ -76,13 +99,29 @@ export function TopBar({
       </form>
 
       <div className="vc-topbar-right">
-        <span
-          className={`vc-pill vc-hide-xs ${isOffline ? 'vc-pill-gold' : 'vc-pill-muted'}`}
-          title="Ready to study without an internet connection"
+        <button
+          type="button"
+          className="vc-icon-btn vc-mobile-search-btn"
+          onClick={() => setMobileSearchOpen((v) => !v)}
+          aria-label={mobileSearchOpen ? 'Close search' : 'Open search'}
+          aria-expanded={mobileSearchOpen}
+        >
+          {mobileSearchOpen ? <X size={18} /> : <Search size={18} />}
+        </button>
+        <button
+          type="button"
+          className={`vc-pill vc-offline-toggle vc-hide-xs ${isOffline ? 'is-offline' : 'vc-pill-muted'}`}
+          onClick={onToggleOfflineSim}
+          aria-pressed={simulatedOffline}
+          title={
+            simulatedOffline
+              ? 'Simulated Airplane Mode is ON — click to return online'
+              : 'Click to simulate Airplane Mode (100% offline demo)'
+          }
         >
           {isOffline ? <WifiOff size={13} /> : <Wifi size={13} />}
-          {isOffline ? 'Offline Mode' : 'Offline Ready'}
-        </span>
+          <span>{isOffline ? 'Airplane Mode' : 'Offline Ready'}</span>
+        </button>
 
         <span className="vc-pill tabular-nums vc-hide-xs" title="Estimated browser offline storage">
           <HardDrive size={13} />
@@ -110,15 +149,15 @@ export function TopBar({
           >
             <Bell size={16} />
             {(dueRevisionCount > 0 || queuedDoubtsCount > 0) && (
-              <span
+                <span
                 style={{
                   position: 'absolute',
-                  top: 6,
-                  right: 7,
+                  top: 8,
+                  right: 9,
                   width: 8,
                   height: 8,
                   borderRadius: '50%',
-                  background: '#F36E2B',
+                  background: '#C2410C',
                 }}
               />
             )}

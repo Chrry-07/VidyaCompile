@@ -88,7 +88,7 @@ export function ProgressRevisionView({
           <div className="tabular-nums" style={{ fontSize: '1.6rem', fontWeight: 700 }}>{boxCounts[2]} cards</div>
         </div>
         <div className="vc-panel vc-card-tint-emerald" style={{ padding: 14 }}>
-          <div style={{ fontSize: '0.78rem', fontWeight: 700 }}>Box 3 — Mastered</div>
+          <div style={{ fontSize: '0.78rem', fontWeight: 700 }}>Box 3 — Review in 7 Days (Mastered)</div>
           <div className="tabular-nums" style={{ fontSize: '1.6rem', fontWeight: 700 }}>{boxCounts[3]} cards</div>
         </div>
       </div>

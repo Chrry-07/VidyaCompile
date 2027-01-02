@@ -1,7 +1,6 @@
 import { useRef, useState } from 'react'
 import {
   AlertTriangle,
-  CheckCircle2,
   FileArchive,
   FolderPlus,
   Play,
@@ -161,14 +160,11 @@ export function BundlesView({
                 <div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
                     <span className="vc-pill vc-pill-muted">
-                      <CheckCircle2 size={12} /> Offline Ready
-                    </span>
-                    <span className="vc-pill vc-pill-blue">
-                      lang: {item.pkg.manifest.language}
+                      {item.pkg.manifest.language.toUpperCase()}
                     </span>
                     {typeof item.audioCount === 'number' && item.audioCount > 0 && (
                       <span className="vc-pill vc-pill-emerald tabular-nums">
-                        {item.audioCount} MP3s
+                        {item.audioCount} audio clips
                       </span>
                     )}
                     {isActive && <span className="vc-pill vc-pill-orange">Active</span>}
@@ -177,75 +173,79 @@ export function BundlesView({
                     {item.pkg.manifest.chapter_title}
                   </h2>
                   <p style={{ fontSize: '0.82rem', color: 'var(--vc-text-secondary)', marginTop: 3 }}>
-                    {item.pkg.manifest.subject} • {item.pkg.lessons.topics.length} topics • {item.pkg.manifest.glossary.length} glossary terms
+                    {item.pkg.manifest.subject} • {item.pkg.lessons.topics.length} topics • {item.pkg.manifest.glossary.length} terms
                   </p>
                 </div>
                 <span className="vc-pill tabular-nums">{formatKB(item.sizeKB)}</span>
               </div>
 
-              {/* Measurable Before-and-After Quality & Access Metrics */}
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-                  gap: 8,
-                  background: 'var(--vc-surface-soft)',
-                  padding: 12,
-                  borderRadius: 14,
-                }}
-              >
-                <div>
-                  <div style={{ fontSize: '0.72rem', color: 'var(--vc-text-muted)' }}>SymPy Formula Check</div>
-                  <div className="tabular-nums" style={{ fontWeight: 700, color: 'var(--vc-emerald)' }}>
-                    {vr.sympy_pass_rate}% ({vr.sympy_passed_checks}/{vr.sympy_total_checks})
+              {/* Collapsible Verification Quality Report (calm for students, 1-click for judges) */}
+              <details className="vc-disclosure">
+                <summary>
+                  <span>Quality Report • Math {vr.sympy_pass_rate}% Verified</span>
+                </summary>
+                <div className="vc-disclosure-body">
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                      gap: 10,
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--vc-text-muted)' }}>SymPy Formula Check</div>
+                      <div className="tabular-nums" style={{ fontWeight: 700, color: 'var(--vc-emerald)' }}>
+                        {vr.sympy_pass_rate}% ({vr.sympy_passed_checks}/{vr.sympy_total_checks})
+                      </div>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--vc-text-muted)' }}>Terminology Lock</div>
+                      <div className="tabular-nums" style={{ fontWeight: 700, color: 'var(--vc-blue)' }}>
+                        {vr.term_lock_pass_rate}% ({vr.term_lock_passed_checks}/{vr.term_lock_total_checks})
+                      </div>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--vc-text-muted)' }}>Readability (Simple vs Exam)</div>
+                      <div className="tabular-nums" style={{ fontWeight: 700 }}>
+                        {vr.avg_words_per_sentence_simplified} vs {vr.avg_words_per_sentence_exam_ready} w/s
+                      </div>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--vc-text-muted)' }}>PDF → Bundle Footprint</div>
+                      <div className="tabular-nums" style={{ fontWeight: 700 }}>
+                        {vr.original_pdf_kb > 0
+                          ? `${Math.round(vr.original_pdf_kb)} KB → ${Math.round(vr.bundle_zip_kb)} KB${reductionPct !== null && reductionPct > 0 ? ` (−${reductionPct}%)` : ''}`
+                          : '0 KB/s runtime'}
+                      </div>
+                    </div>
                   </div>
-                </div>
-                <div>
-                  <div style={{ fontSize: '0.72rem', color: 'var(--vc-text-muted)' }}>Terminology Lock</div>
-                  <div className="tabular-nums" style={{ fontWeight: 700, color: 'var(--vc-blue)' }}>
-                    {vr.term_lock_pass_rate}% ({vr.term_lock_passed_checks}/{vr.term_lock_total_checks})
-                  </div>
-                </div>
-                <div>
-                  <div style={{ fontSize: '0.72rem', color: 'var(--vc-text-muted)' }}>Readability (Simple vs Exam)</div>
-                  <div className="tabular-nums" style={{ fontWeight: 700 }}>
-                    {vr.avg_words_per_sentence_simplified} vs {vr.avg_words_per_sentence_exam_ready} w/s
-                  </div>
-                </div>
-                <div>
-                  <div style={{ fontSize: '0.72rem', color: 'var(--vc-text-muted)' }}>PDF → Bundle Footprint</div>
-                  <div className="tabular-nums" style={{ fontWeight: 700 }}>
-                    {vr.original_pdf_kb > 0
-                      ? `${Math.round(vr.original_pdf_kb)} KB → ${Math.round(vr.bundle_zip_kb)} KB${reductionPct !== null && reductionPct > 0 ? ` (−${reductionPct}%)` : ''}`
-                      : '0 KB/s runtime'}
-                  </div>
-                </div>
-              </div>
 
-              {vr.warnings && vr.warnings.length > 0 && (
-                <div
-                  style={{
-                    padding: 10,
-                    borderRadius: 12,
-                    background: 'var(--vc-gold-tint)',
-                    border: '1px solid var(--vc-gold)',
-                    fontSize: '0.76rem',
-                    display: 'flex',
-                    gap: 8,
-                    alignItems: 'flex-start',
-                  }}
-                >
-                  <AlertTriangle size={15} color="#7C5200" style={{ flexShrink: 0, marginTop: 1 }} />
-                  <div>
-                    <strong>{vr.warnings.length} compiler warning(s):</strong> {vr.warnings[0]}
+                  {vr.warnings && vr.warnings.length > 0 && (
+                    <div
+                      style={{
+                        padding: 10,
+                        borderRadius: 10,
+                        background: 'var(--vc-gold-tint)',
+                        border: '1px solid var(--vc-gold)',
+                        fontSize: '0.76rem',
+                        display: 'flex',
+                        gap: 8,
+                        alignItems: 'flex-start',
+                      }}
+                    >
+                      <AlertTriangle size={15} color="#7C5200" style={{ flexShrink: 0, marginTop: 1 }} />
+                      <div>
+                        <strong>{vr.warnings.length} compiler note(s):</strong> {vr.warnings[0]}
+                      </div>
+                    </div>
+                  )}
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.75rem', color: 'var(--vc-text-muted)' }}>
+                    <ShieldCheck size={14} color="#047857" style={{ flexShrink: 0 }} />
+                    <span>{item.pkg.manifest.byoc_notice}</span>
                   </div>
                 </div>
-              )}
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.76rem', color: 'var(--vc-text-muted)' }}>
-                <ShieldCheck size={14} color="#047857" style={{ flexShrink: 0 }} />
-                <span>{item.pkg.manifest.byoc_notice}</span>
-              </div>
+              </details>
 
               <div style={{ display: 'flex', gap: 8, marginTop: 'auto' }}>
                 <button

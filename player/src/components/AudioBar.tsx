@@ -179,7 +179,9 @@ export function AudioBar({
             <div style={{ fontSize: '0.75rem', color: 'var(--vc-text-muted)' }}>
               {audioSource === 'bundled_mp3'
                 ? 'Bundled Hindi MP3 (Offline)'
-                : 'Offline audio narration'}{' '}
+                : audioSource === 'muted'
+                  ? 'Muted (TalkBack Safe)'
+                  : 'Device voice preview'}{' '}
               • <span className="tabular-nums">{formatTime(currentSec)} / {formatTime(totalSec)}</span>
             </div>
           </div>
@@ -246,7 +248,7 @@ export function AudioBar({
           aria-live="polite"
           style={{
             background: syncedHighlights ? 'var(--vc-gold-tint)' : 'var(--vc-surface)',
-            border: `1.5px solid ${syncedHighlights ? 'var(--vc-gold)' : 'var(--vc-border)'}`,
+            border: `1.5px solid ${syncedHighlights ? 'var(--vc-gold-border)' : 'var(--vc-border)'}`,
             borderRadius: 12,
             padding: '10px 14px',
           }}
@@ -255,7 +257,18 @@ export function AudioBar({
             <span>Synced Word Captions ({captionTrack.voice || 'hi-IN'})</span>
             <span className="tabular-nums">{captionTrack.cues.length} word cues</span>
           </div>
-          <p className="hi-text" style={{ fontSize: '0.94rem', lineHeight: 1.85 }}>
+          <p
+            className="hi-text"
+            style={{
+              fontSize: '0.94rem',
+              lineHeight: 1.85,
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: '2px 5px',
+              overflowWrap: 'anywhere',
+              margin: 0,
+            }}
+          >
             {captionTrack.cues.map((cue, idx) => {
               const active = syncedHighlights && playing && idx === activeCueIndex
               return (
@@ -267,8 +280,6 @@ export function AudioBar({
                     borderRadius: 4,
                     padding: active ? '1px 3px' : '0 1px',
                     fontWeight: active ? 700 : 400,
-                    marginRight: 4,
-                    display: 'inline',
                   }}
                 >
                   {cue.text}
@@ -281,15 +292,15 @@ export function AudioBar({
         activeSegment && (
           <div
             aria-live="polite"
-            style={{
-              background: syncedHighlights ? 'var(--vc-gold-tint)' : 'var(--vc-surface)',
-              border: `1.5px solid ${syncedHighlights ? 'var(--vc-gold)' : 'var(--vc-border)'}`,
-              borderRadius: 12,
-              padding: '10px 14px',
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.72rem', fontWeight: 700, color: 'var(--vc-text-muted)', marginBottom: 3 }}>
-              <span>Synced Caption • {activeSegment.key_concept || 'Lecture'}</span>
+          style={{
+            background: syncedHighlights ? 'var(--vc-gold-tint)' : 'var(--vc-surface)',
+            border: `1.5px solid ${syncedHighlights ? 'var(--vc-gold-border)' : 'var(--vc-border)'}`,
+            borderRadius: 12,
+            padding: '10px 14px',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.72rem', fontWeight: 700, color: 'var(--vc-text-muted)', marginBottom: 3 }}>
+            <span>Synced Caption • {activeSegment.key_concept || 'Lecture'}</span>
               <span className="tabular-nums">{formatTime(activeSegment.start_sec)} – {formatTime(activeSegment.end_sec)}</span>
             </div>
             <p className="hi-text" style={{ fontSize: '0.94rem', fontWeight: 500 }}>

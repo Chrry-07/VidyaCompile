@@ -67,8 +67,10 @@ export function MasteryEngineView({
   const pickedOption = pickedKey ? quiz.options.find((o) => o.key === pickedKey) : null
   // CRITICAL: Look up the exact misconception remediation mapped to the student's chosen wrong option
   const remediation =
-    pickedOption && !pickedOption.is_correct && pickedOption.misconception_id
-      ? quiz.remediations[pickedOption.misconception_id] ?? Object.values(quiz.remediations)[0]
+    pickedOption && !pickedOption.is_correct
+      ? (pickedOption.misconception_id && quiz.remediations[pickedOption.misconception_id]) ||
+        quiz.remediations[pickedOption.key] ||
+        Object.values(quiz.remediations)[0]
       : undefined
 
   const resetForQuiz = (nextIdx: number) => {
@@ -83,14 +85,19 @@ export function MasteryEngineView({
   }
 
   const handlePrimaryPick = (optKey: 'A' | 'B' | 'C' | 'D') => {
-    if (pickedKey) return
     const opt = quiz.options.find((o) => o.key === optKey)
     if (!opt) return
+    stopOfflineSpeech()
     setPickedKey(optKey)
+    setVerifyPicked(null)
+    setVerifyRecorded(false)
+    setSyncedFlash(false)
     if (opt.is_correct) {
+      setInRecovery(false)
       setMasteryVerified(true)
       onRecordAttempt(quiz.question_id, true, true)
     } else {
+      setMasteryVerified(false)
       setInRecovery(true)
       onRecordAttempt(quiz.question_id, false, false)
     }
@@ -164,16 +171,11 @@ export function MasteryEngineView({
       <section className="vc-panel" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
           <span className="vc-pill vc-pill-blue">{current.topicTitle}</span>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {quiz.sympy_verified && (
-              <span className="vc-pill vc-pill-emerald">SymPy Verified</span>
-            )}
-            {masteredQuizIds.includes(quiz.question_id) && (
-              <span className="vc-pill vc-pill-emerald">
-                <CheckCircle2 size={13} /> Mastery Verified
-              </span>
-            )}
-          </div>
+          {masteredQuizIds.includes(quiz.question_id) && (
+            <span className="vc-pill vc-pill-emerald">
+              <CheckCircle2 size={13} /> Mastery Verified
+            </span>
+          )}
         </div>
 
         <h2 className="hi-text" style={{ fontSize: '1.16rem', fontWeight: 700, lineHeight: 1.55 }}>
@@ -183,7 +185,7 @@ export function MasteryEngineView({
         <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
           {quiz.options.map((opt) => {
             const picked = pickedKey === opt.key
-            const showRight = pickedKey !== null && opt.is_correct
+            const showRight = masteryVerified && opt.is_correct
             const showWrong = picked && !opt.is_correct
             return (
               <button
@@ -233,11 +235,15 @@ export function MasteryEngineView({
           })}
         </div>
 
-        {!pickedKey && (
+        {!pickedKey ? (
           <p style={{ fontSize: '0.8rem', color: 'var(--vc-text-muted)' }}>
             Choose the option you think is best — if you miss it, we diagnose the exact misconception and guide you through a recovery check.
           </p>
-        )}
+        ) : inRecovery ? (
+          <p style={{ fontSize: '0.8rem', color: 'var(--vc-text-muted)' }}>
+            You can tap another option above to compare its misconception diagnosis, or complete the 4-step recovery check below.
+          </p>
+        ) : null}
       </section>
 
       {/* Structured 4-Step Recovery Card (matched specifically to the chosen wrong option) */}
@@ -260,7 +266,7 @@ export function MasteryEngineView({
             <AlertTriangle size={22} color="#7C5200" style={{ flexShrink: 0, marginTop: 2 }} />
             <div>
               <span className="vc-pill vc-pill-gold" style={{ marginBottom: 6 }}>
-                Step 1 of 4 • Option {pickedKey} Diagnosis ({remediation.misconception_id})
+                Step 1 of 4 • Diagnosis for Option {pickedKey}
               </span>
               <h3 style={{ fontSize: '1.08rem', fontWeight: 700 }}>
                 {remediation.diagnosis_label_en}
@@ -358,14 +364,9 @@ export function MasteryEngineView({
               gap: 12,
             }}
           >
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-              <span className={`vc-pill ${masteryVerified ? 'vc-pill-emerald' : 'vc-pill-navy'}`}>
-                Step 4 of 4 • Paired Verification Check
-              </span>
-              {remediation.verification_question.sympy_verified && (
-                <span className="vc-pill vc-pill-emerald">SymPy Verified</span>
-              )}
-            </div>
+            <span className={`vc-pill ${masteryVerified ? 'vc-pill-emerald' : 'vc-pill-navy'}`} style={{ alignSelf: 'flex-start' }}>
+              Step 4 of 4 • Paired Verification Check
+            </span>
             <h3 className="hi-text" style={{ fontSize: '1.05rem', fontWeight: 700 }}>
               {remediation.verification_question.prompt_hi}
             </h3>
@@ -406,7 +407,11 @@ export function MasteryEngineView({
             </div>
             {verifyPicked && verifyPicked !== remediation.verification_question.correct_key && (
               <p className="hi-text" style={{ color: '#7C5200', fontWeight: 600 }}>
-                फिर से सोचें! ऊपर दिए गए मिनी उदाहरण को एक बार फिर देखें और सही विकल्प चुनें।
+                {quiz.question_id.includes('first-law')
+                  ? 'फिर से सोचें: बिना External Force के वस्तु की speed और दिशा दोनों नहीं बदलते — ऊपर दिया गया मिनी उदाहरण देखकर फिर से चुनें।'
+                  : quiz.question_id.includes('third-law')
+                    ? 'फिर से सोचें: Action और Reaction हमेशा बराबर और विपरीत होते हैं, और दो अलग वस्तुओं पर लगते हैं — फिर से चुनें।'
+                    : `फिर से सोचें: "${remediation.diagnosis_label_hi}" वाले अंतर को ध्यान में रखकर सही विकल्प चुनें।`}
               </p>
             )}
           </div>

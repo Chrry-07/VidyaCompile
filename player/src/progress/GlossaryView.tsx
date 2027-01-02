@@ -58,7 +58,7 @@ export function GlossaryView({
         <div>
           <h1 className="vc-page-title">Glossary</h1>
           <p className="vc-page-sub">
-            Key English physics terms with Hindi meanings, pronunciations, and audio.
+            Key English terms with meanings, pronunciations, and audio.
           </p>
         </div>
         <button

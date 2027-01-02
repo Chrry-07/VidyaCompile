@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   AlertCircle,
+  BookOpen,
   CheckCircle2,
-  Cpu,
   Download,
   FileAudio,
   FileUp,
   FolderCheck,
-  Layers,
+  Headphones,
   RefreshCw,
   ShieldCheck,
   Sparkles,
@@ -17,6 +17,7 @@ import { triggerDownload, unpackBundleZip } from '../offline/unpacker'
 import type { BundlePackage, CaptionTrack } from '../types/bundle'
 
 interface CompileViewProps {
+  isOffline: boolean
   onImportBundle: (
     pkg: BundlePackage,
     sizeKB: number,
@@ -53,18 +54,19 @@ const SUBJECT_PRESETS = [
   'Custom…',
 ]
 
-const PIPELINE_STEPS = [
-  { id: 'extract', label: 'PDF Extraction (PyMuPDF)', desc: 'Extracts text chunks & repairs hyphenation; refuses scanned PDFs' },
-  { id: 'explain', label: 'Terminology-Locked GenAI', desc: 'Dual reading levels in Hindi, Hinglish, or English' },
-  { id: 'sympy', label: 'SymPy Math Verification', desc: 'Independently checks numerical worked examples & quizzes' },
-  { id: 'svg', label: 'Parametric Accessible SVGs', desc: 'Accurate diagrams for Physics topics + ARIA descriptions' },
-  { id: 'audio', label: 'Neural TTS & WordBoundary Captions', desc: 'Language-matched MP3s + word-level timestamps' },
-  { id: 'pack', label: 'Zero-Retention Zip Packager', desc: 'Deletes temp uploads before returning offline bundle.zip' },
+const PROGRESS_STEPS = [
+  { id: 'extract', label: 'Reading your chapter' },
+  { id: 'explain', label: 'Writing simple explanations' },
+  { id: 'verify', label: 'Double-checking answers & formulas' },
+  { id: 'visuals', label: 'Preparing diagrams & charts' },
+  { id: 'audio', label: 'Recording offline audio & captions' },
+  { id: 'pack', label: 'Packing your study pack' },
 ]
 
-export function CompileView({ onImportBundle, onOpenLesson }: CompileViewProps) {
+export function CompileView({ isOffline, onImportBundle, onOpenLesson }: CompileViewProps) {
   const pdfInputRef = useRef<HTMLInputElement | null>(null)
   const audioInputRef = useRef<HTMLInputElement | null>(null)
+  const zipInputRef = useRef<HTMLInputElement | null>(null)
 
   const [apiUrl, setApiUrl] = useState(DEFAULT_API_URL)
   const [apiToken, setApiToken] = useState('')
@@ -96,6 +98,10 @@ export function CompileView({ onImportBundle, onOpenLesson }: CompileViewProps) 
     subjectPreset === 'Custom…' ? customSubject.trim() || 'General' : subjectPreset
 
   const checkHealth = useCallback(async (url: string) => {
+    if (isOffline) {
+      setHealth({ reachable: false, checking: false })
+      return
+    }
     setHealth((h) => ({ ...h, checking: true }))
     try {
       const clean = url.trim().replace(/\/+$/, '')
@@ -116,15 +122,33 @@ export function CompileView({ onImportBundle, onOpenLesson }: CompileViewProps) 
     } catch {
       setHealth({ reachable: false, checking: false })
     }
-  }, [])
+  }, [isOffline])
 
   useEffect(() => {
     void checkHealth(apiUrl)
   }, [apiUrl, checkHealth])
 
+  const handleImportZipFile = async (file: File | null) => {
+    if (!file) return
+    setErrorMsg(null)
+    try {
+      const unpacked = await unpackBundleZip(file)
+      onImportBundle(unpacked.pkg, unpacked.sizeKB, unpacked.media, unpacked.captions)
+      setCompiledPkg(unpacked.pkg)
+      setCompiledBlob(file)
+      setCompiledMedia(unpacked.media)
+      setCompiledCaptions(unpacked.captions)
+      setResponseHeaders({})
+      setImported(true)
+      setStepIndex(PROGRESS_STEPS.length)
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'This file does not look like a valid study pack (.zip).')
+    }
+  }
+
   const startLiveCompile = async () => {
     if (!pdfFile) {
-      setErrorMsg('Please select an English chapter PDF first.')
+      setErrorMsg('Please choose a chapter PDF first.')
       return
     }
     setErrorMsg(null)
@@ -138,7 +162,7 @@ export function CompileView({ onImportBundle, onOpenLesson }: CompileViewProps) 
     setStepIndex(0)
 
     const progressTimer = window.setInterval(() => {
-      setStepIndex((prev) => (prev < PIPELINE_STEPS.length - 2 ? prev + 1 : prev))
+      setStepIndex((prev) => (prev < PROGRESS_STEPS.length - 2 ? prev + 1 : prev))
     }, 3200)
 
     try {
@@ -163,12 +187,12 @@ export function CompileView({ onImportBundle, onOpenLesson }: CompileViewProps) 
       })
 
       if (!res.ok) {
-        let detail = `Compiler returned HTTP ${res.status}`
+        let detail = 'We could not create this study pack right now. Please try again.'
         try {
           const errJson = await res.json()
           if (errJson?.detail) detail = String(errJson.detail)
         } catch {
-          // keep default detail
+          // keep friendly fallback
         }
         throw new Error(detail)
       }
@@ -194,12 +218,12 @@ export function CompileView({ onImportBundle, onOpenLesson }: CompileViewProps) 
       setCompiledMedia(unpacked.media)
       setCompiledCaptions(unpacked.captions)
       setResponseHeaders(hdrs)
-      setStepIndex(PIPELINE_STEPS.length)
+      setStepIndex(PROGRESS_STEPS.length)
     } catch (err) {
       setErrorMsg(
         err instanceof Error
           ? err.message
-          : 'Could not reach the compiler API. Start uvicorn locally or load the verified sample bundle below.',
+          : 'Could not reach the study pack service. Try the sample pack or open a saved .zip file below.',
       )
       setStepIndex(-1)
     } finally {
@@ -213,7 +237,7 @@ export function CompileView({ onImportBundle, onOpenLesson }: CompileViewProps) 
     setLoadingSample(true)
     try {
       const res = await fetch('/samples/laws-of-motion-hi-mock.zip')
-      if (!res.ok) throw new Error('Verified sample bundle could not be fetched.')
+      if (!res.ok) throw new Error('Sample study pack could not be loaded.')
       const blob = await res.blob()
       const unpacked = await unpackBundleZip(blob)
       onImportBundle(unpacked.pkg, unpacked.sizeKB, unpacked.media, unpacked.captions)
@@ -221,10 +245,11 @@ export function CompileView({ onImportBundle, onOpenLesson }: CompileViewProps) 
       setCompiledBlob(blob)
       setCompiledMedia(unpacked.media)
       setCompiledCaptions(unpacked.captions)
+      setResponseHeaders({})
       setImported(true)
-      setStepIndex(PIPELINE_STEPS.length)
+      setStepIndex(PROGRESS_STEPS.length)
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to load sample bundle.')
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to load sample study pack.')
     } finally {
       setLoadingSample(false)
     }
@@ -247,64 +272,45 @@ export function CompileView({ onImportBundle, onOpenLesson }: CompileViewProps) 
     setImported(true)
   }
 
+  const readyToCompile = Boolean(pdfFile && health.reachable && !compiling)
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 720, width: '100%', margin: '0 auto' }}>
+      {/* Clean Student Header */}
       <div className="vc-page-head">
         <div>
-          <h1 className="vc-page-title">Compile New Chapter</h1>
+          <h1 className="vc-page-title">Create a Study Pack</h1>
           <p className="vc-page-sub">
-            Connect to the FastAPI compiler to convert an English Physics PDF into a verified, offline Hindi <code>bundle.zip</code>.
+            Turn any chapter PDF into simple lessons, audio, diagrams, and quizzes that work offline.
           </p>
         </div>
-        <span className={`vc-pill ${health.reachable ? 'vc-pill-emerald' : 'vc-pill-gold'}`}>
+        <span
+          className={`vc-pill ${
+            health.reachable && health.llmConfigured
+              ? 'vc-pill-emerald'
+              : health.checking
+                ? 'vc-pill-muted'
+                : 'vc-pill-gold'
+          }`}
+        >
           {health.checking
-            ? 'Checking compiler…'
-            : health.reachable
-              ? `Compiler Online${health.llmConfigured ? ' • LLM Ready' : ' • Key Missing'}`
-              : 'Compiler Offline'}
+            ? 'Connecting…'
+            : health.reachable && health.llmConfigured
+              ? 'Ready'
+              : health.reachable
+                ? 'Teacher Setup Needed'
+                : 'Offline Mode'}
         </span>
       </div>
 
-      {/* Compiler Server Config Bar */}
-      <section className="vc-panel" style={{ padding: 14, display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end' }}>
-        <label style={{ flex: '2 1 240px', display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.8rem', fontWeight: 600 }}>
-          Compiler API URL
-          <input
-            type="url"
-            className="vc-input"
-            value={apiUrl}
-            onChange={(e) => setApiUrl(e.target.value)}
-            placeholder="http://127.0.0.1:8000"
-          />
-        </label>
-        <label style={{ flex: '1 1 180px', display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.8rem', fontWeight: 600 }}>
-          Optional X-API-Token
-          <input
-            type="password"
-            className="vc-input"
-            value={apiToken}
-            onChange={(e) => setApiToken(e.target.value)}
-            placeholder="Leave empty if unset"
-          />
-        </label>
-        <button
-          type="button"
-          className="vc-btn vc-btn-outline vc-btn-sm"
-          style={{ minHeight: 42 }}
-          onClick={() => void checkHealth(apiUrl)}
-        >
-          <RefreshCw size={15} />
-          Check Status
-        </button>
-      </section>
-
-      {!health.reachable && !health.checking && (
+      {/* Friendly Quick Start when offline / not yet set up */}
+      {!health.checking && (!health.reachable || !health.llmConfigured) && (
         <div
           className="vc-panel"
           style={{
             background: 'var(--vc-gold-tint)',
             borderColor: 'var(--vc-gold)',
-            padding: 14,
+            padding: '14px 16px',
             display: 'flex',
             flexWrap: 'wrap',
             justifyContent: 'space-between',
@@ -312,19 +318,39 @@ export function CompileView({ onImportBundle, onOpenLesson }: CompileViewProps) 
             gap: 12,
           }}
         >
-          <div style={{ flex: '1 1 260px', fontSize: '0.86rem' }}>
-            <strong>Local compiler backend not detected.</strong> Run{' '}
-            <code>uvicorn compiler.api.main:app --port 8000</code> to compile live PDFs — or load the pre-compiled, SymPy-verified sample bundle with 24 real Hindi MP3 clips &amp; synced captions.
+          <div style={{ flex: '1 1 240px', fontSize: '0.88rem' }}>
+            <strong>{isOffline ? 'You are offline.' : 'Just want to explore?'}</strong>{' '}
+            Open a ready-made Hindi audio chapter or import a study pack shared by your teacher or friend.
           </div>
-          <button
-            type="button"
-            className="vc-btn vc-btn-navy vc-btn-sm"
-            disabled={loadingSample}
-            onClick={() => void handleLoadVerifiedSample()}
-          >
-            <Volume2 size={15} />
-            {loadingSample ? 'Loading…' : 'Load Verified Hindi Audio Sample'}
-          </button>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            <input
+              ref={zipInputRef}
+              type="file"
+              accept=".zip,application/zip"
+              style={{ display: 'none' }}
+              onChange={(e) => {
+                void handleImportZipFile(e.target.files?.[0] ?? null)
+                e.target.value = ''
+              }}
+            />
+            <button
+              type="button"
+              className="vc-btn vc-btn-navy vc-btn-sm"
+              disabled={loadingSample}
+              onClick={() => void handleLoadVerifiedSample()}
+            >
+              <Volume2 size={15} />
+              {loadingSample ? 'Loading…' : 'Try Sample Chapter'}
+            </button>
+            <button
+              type="button"
+              className="vc-btn vc-btn-outline vc-btn-sm"
+              onClick={() => zipInputRef.current?.click()}
+            >
+              <FolderCheck size={15} />
+              Open Saved .zip
+            </button>
+          </div>
         </div>
       )}
 
@@ -337,338 +363,440 @@ export function CompileView({ onImportBundle, onOpenLesson }: CompileViewProps) 
             borderColor: 'var(--vc-rose)',
             padding: 14,
             display: 'flex',
-            gap: 10,
-            alignItems: 'center',
+            flexDirection: 'column',
+            gap: 8,
           }}
         >
-          <AlertCircle size={18} color="#C84B4B" style={{ flexShrink: 0 }} />
-          <span style={{ color: 'var(--vc-rose)', fontWeight: 600, fontSize: '0.88rem' }}>{errorMsg}</span>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+            <AlertCircle size={18} color="#A62E2E" style={{ flexShrink: 0 }} />
+            <span style={{ color: 'var(--vc-rose)', fontWeight: 600, fontSize: '0.88rem' }}>
+              {errorMsg.length > 95
+                ? 'Could not finish building this study pack. Please try again or pick a smaller chapter.'
+                : errorMsg}
+            </span>
+          </div>
+          {errorMsg.length > 95 && (
+            <details className="vc-disclosure" style={{ background: 'var(--vc-surface)' }}>
+              <summary>Technical details</summary>
+              <div className="vc-disclosure-body" style={{ fontSize: '0.78rem', color: 'var(--vc-text-muted)', wordBreak: 'break-word' }}>
+                {errorMsg}
+              </div>
+            </details>
+          )}
         </div>
       )}
 
-      <div className="vc-two-col">
-        {/* Upload & Configuration Card */}
-        <section className="vc-panel" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <h2 style={{ fontSize: '1.1rem', fontWeight: 700 }}>1. Upload Source Content (BYOC)</h2>
-
-          <div
-            className={`vc-dropzone ${dragging ? 'is-dragging' : ''}`}
-            onDragOver={(e) => {
+      {/* Single Calm Student Form Card */}
+      <section className="vc-panel" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div
+          className={`vc-dropzone ${dragging ? 'is-dragging' : ''}`}
+          onDragOver={(e) => {
+            e.preventDefault()
+            setDragging(true)
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => {
+            e.preventDefault()
+            setDragging(false)
+            const f = e.dataTransfer.files?.[0]
+            if (f) setPdfFile(f)
+          }}
+          onClick={() => pdfInputRef.current?.click()}
+          role="button"
+          tabIndex={0}
+          aria-label="Pick a chapter PDF"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault()
-              setDragging(true)
-            }}
-            onDragLeave={() => setDragging(false)}
-            onDrop={(e) => {
-              e.preventDefault()
-              setDragging(false)
-              const f = e.dataTransfer.files?.[0]
-              if (f) setPdfFile(f)
-            }}
-            onClick={() => pdfInputRef.current?.click()}
-            role="button"
-            tabIndex={0}
-            aria-label="Upload textbook PDF"
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault()
-                pdfInputRef.current?.click()
-              }
-            }}
-          >
-            <input
-              ref={pdfInputRef}
-              type="file"
-              accept=".pdf,application/pdf"
-              style={{ display: 'none' }}
-              onChange={(e) => setPdfFile(e.target.files?.[0] ?? null)}
-            />
-            <FileUp size={32} color="#3D6DB5" style={{ marginBottom: 8 }} />
-            <div style={{ fontWeight: 700, fontSize: '0.96rem' }}>
-              {pdfFile ? pdfFile.name : 'Drag & drop textbook PDF here'}
-            </div>
-            <div style={{ fontSize: '0.8rem', color: 'var(--vc-text-muted)', marginTop: 4 }}>
-              {pdfFile
-                ? `${Math.round(pdfFile.size / 1024)} KB selected • Zero-retention upload (deleted before response)`
-                : 'Or tap to browse PDF (Physics, Math, Biology, Chemistry, History, CS, Economics, or any subject)'}
-            </div>
+              pdfInputRef.current?.click()
+            }
+          }}
+        >
+          <input
+            ref={pdfInputRef}
+            type="file"
+            accept=".pdf,application/pdf"
+            style={{ display: 'none' }}
+            onChange={(e) => setPdfFile(e.target.files?.[0] ?? null)}
+          />
+          <FileUp size={34} color="#255399" style={{ marginBottom: 8 }} />
+          <div style={{ fontWeight: 700, fontSize: '1rem' }}>
+            {pdfFile ? pdfFile.name : 'Pick a chapter PDF'}
           </div>
+          <div style={{ fontSize: '0.82rem', color: 'var(--vc-text-muted)', marginTop: 4 }}>
+            {pdfFile
+              ? `${Math.max(1, Math.round(pdfFile.size / 1024))} KB selected • Tap to change`
+              : 'Textbook chapter, class notes, or worksheet'}
+          </div>
+        </div>
 
-          <div
-            style={{
-              display: 'flex',
-              flexWrap: 'wrap',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              gap: 10,
-              padding: 12,
-              borderRadius: 14,
-              background: 'var(--vc-surface-soft)',
-              border: '1.5px solid var(--vc-border)',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <FileAudio size={20} color="#C2410C" />
-              <div>
-                <div style={{ fontWeight: 600, fontSize: '0.88rem' }}>
-                  {audioFile ? audioFile.name : 'Optional Lecture Audio (.mp3 / .wav / .m4a)'}
-                </div>
-                <div style={{ fontSize: '0.75rem', color: 'var(--vc-text-muted)' }}>
-                  Transcribed at compile time via Whisper Large v3 Turbo
-                </div>
+        {/* Optional Audio Clip */}
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 10,
+            padding: '10px 14px',
+            borderRadius: 14,
+            background: 'var(--vc-surface-soft)',
+            border: '1px solid var(--vc-border)',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+            <FileAudio size={20} color="#C2410C" style={{ flexShrink: 0 }} />
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontWeight: 600, fontSize: '0.88rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {audioFile ? audioFile.name : 'Add class recording (optional)'}
+              </div>
+              <div style={{ fontSize: '0.76rem', color: 'var(--vc-text-muted)' }}>
+                Adds synced captions from a teacher lecture
               </div>
             </div>
-            <input
-              ref={audioInputRef}
-              type="file"
-              accept=".mp3,.wav,.m4a,.ogg,.webm,.flac,audio/*"
-              style={{ display: 'none' }}
-              onChange={(e) => setAudioFile(e.target.files?.[0] ?? null)}
-            />
-            <button
-              type="button"
-              className="vc-btn vc-btn-outline vc-btn-sm"
-              onClick={() => audioInputRef.current?.click()}
-            >
-              {audioFile ? 'Change Audio' : 'Attach Audio'}
-            </button>
           </div>
-
-          <div className="vc-two-col" style={{ gap: 12 }}>
-            <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: '0.84rem', fontWeight: 600 }}>
-              Target Language
-              <select
-                className="vc-select"
-                value={language}
-                onChange={(e) => setLanguage(e.target.value as 'hi' | 'hi-en' | 'en')}
-                aria-label="Target lesson language"
-              >
-                <option value="hi">Hindi (हिन्दी + English terms)</option>
-                <option value="hi-en">Hinglish (Roman Hindi + English)</option>
-                <option value="en">English (Plain + Exam-Ready)</option>
-              </select>
-            </label>
-
-            <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: '0.84rem', fontWeight: 600 }}>
-              Subject (Any Subject)
-              <select
-                className="vc-select"
-                value={subjectPreset}
-                onChange={(e) => setSubjectPreset(e.target.value)}
-                aria-label="Subject"
-              >
-                {SUBJECT_PRESETS.map((sub) => (
-                  <option key={sub} value={sub}>{sub}</option>
-                ))}
-              </select>
-            </label>
-          </div>
-
-          {subjectPreset === 'Custom…' && (
-            <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: '0.84rem', fontWeight: 600 }}>
-              Custom Subject Name
-              <input
-                type="text"
-                className="vc-input"
-                value={customSubject}
-                onChange={(e) => setCustomSubject(e.target.value)}
-                placeholder="e.g., Accountancy, Psychology, Law, Data Structures..."
-              />
-            </label>
-          )}
-
-          <div className="vc-two-col" style={{ gap: 12 }}>
-            <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: '0.84rem', fontWeight: 600 }}>
-              Class / Level
-              <input
-                type="text"
-                className="vc-input"
-                value={gradeLevel}
-                onChange={(e) => setGradeLevel(e.target.value)}
-                placeholder="e.g., Class 10, Class 11, B.Tech, General"
-              />
-            </label>
-
-            <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: '0.84rem', fontWeight: 600 }}>
-              Max Topics (1–6)
-              <input
-                type="number"
-                min={1}
-                max={6}
-                className="vc-input tabular-nums"
-                value={maxTopics}
-                onChange={(e) => setMaxTopics(Math.max(1, Math.min(6, Number(e.target.value) || 3)))}
-              />
-            </label>
-          </div>
-
-          <div className="vc-two-col" style={{ gap: 12, alignItems: 'center' }}>
-            <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: '0.84rem', fontWeight: 600 }}>
-              Specific Sections (optional)
-              <input
-                type="text"
-                className="vc-input"
-                value={sections}
-                onChange={(e) => setSections(e.target.value)}
-                placeholder="e.g. 4.4,4.5"
-              />
-            </label>
-
-            <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: '0.86rem', fontWeight: 600, paddingTop: 18 }}>
-              <input
-                type="checkbox"
-                checked={includeAudio}
-                onChange={(e) => setIncludeAudio(e.target.checked)}
-                style={{ width: 18, height: 18, accentColor: '#C2410C' }}
-              />
-              Generate MP3 + Word Captions
-            </label>
-          </div>
-
+          <input
+            ref={audioInputRef}
+            type="file"
+            accept=".mp3,.wav,.m4a,.ogg,.webm,.flac,audio/*"
+            style={{ display: 'none' }}
+            onChange={(e) => setAudioFile(e.target.files?.[0] ?? null)}
+          />
           <button
             type="button"
-            className="vc-btn vc-btn-primary"
-            style={{ width: '100%' }}
-            disabled={compiling || !pdfFile || !health.reachable}
-            onClick={() => void startLiveCompile()}
+            className="vc-btn vc-btn-outline vc-btn-sm"
+            onClick={() => audioInputRef.current?.click()}
           >
-            <Sparkles size={17} />
-            {compiling ? 'Compiling via FastAPI…' : 'Compile Live Study Bundle'}
+            {audioFile ? 'Change' : 'Add Audio'}
           </button>
-        </section>
+        </div>
 
-        {/* Compilation Progress & Capabilities */}
-        <section style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div className="vc-panel" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <h2 style={{ fontSize: '1.1rem', fontWeight: 700 }}>2. Compilation Pipeline</h2>
-            {PIPELINE_STEPS.map((st, idx) => {
-              const done = stepIndex > idx
-              const active = compiling && stepIndex === idx
+        {/* Essential Choices Only */}
+        <div className="vc-two-col" style={{ gap: 12 }}>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: '0.84rem', fontWeight: 600 }}>
+            Study Language
+            <select
+              className="vc-select"
+              value={language}
+              onChange={(e) => setLanguage(e.target.value as 'hi' | 'hi-en' | 'en')}
+              aria-label="Study language"
+            >
+              <option value="hi">Hindi (हिन्दी + English terms)</option>
+              <option value="hi-en">Hinglish (Easy Roman Hindi)</option>
+              <option value="en">English (Simple + Exam-Ready)</option>
+            </select>
+          </label>
+
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: '0.84rem', fontWeight: 600 }}>
+            Subject
+            <select
+              className="vc-select"
+              value={subjectPreset}
+              onChange={(e) => setSubjectPreset(e.target.value)}
+              aria-label="Subject"
+            >
+              {SUBJECT_PRESETS.map((sub) => (
+                <option key={sub} value={sub}>{sub}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        {subjectPreset === 'Custom…' && (
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: '0.84rem', fontWeight: 600 }}>
+            Your Subject Name
+            <input
+              type="text"
+              className="vc-input"
+              value={customSubject}
+              onChange={(e) => setCustomSubject(e.target.value)}
+              placeholder="e.g., Accountancy, Psychology, Law..."
+            />
+          </label>
+        )}
+
+        <div className="vc-two-col" style={{ gap: 12, alignItems: 'end' }}>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: '0.84rem', fontWeight: 600 }}>
+            Class / Level
+            <input
+              type="text"
+              className="vc-input"
+              value={gradeLevel}
+              onChange={(e) => setGradeLevel(e.target.value)}
+              placeholder="e.g., Class 10, Class 11, College"
+            />
+          </label>
+
+          <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: '0.88rem', fontWeight: 600, minHeight: 44, cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={includeAudio}
+              onChange={(e) => setIncludeAudio(e.target.checked)}
+              style={{ width: 18, height: 18, accentColor: '#C2410C' }}
+            />
+            Include audio &amp; captions
+          </label>
+        </div>
+
+        {/* Calm Optional Controls */}
+        <details className="vc-disclosure">
+          <summary>More options (topic limit, chapters)</summary>
+          <div className="vc-disclosure-body">
+            <div className="vc-two-col" style={{ gap: 12 }}>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: '0.84rem', fontWeight: 600 }}>
+                Number of topics (1–6)
+                <input
+                  type="number"
+                  min={1}
+                  max={6}
+                  className="vc-input tabular-nums"
+                  value={maxTopics}
+                  onChange={(e) => setMaxTopics(Math.max(1, Math.min(6, Number(e.target.value) || 3)))}
+                />
+              </label>
+
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: '0.84rem', fontWeight: 600 }}>
+                Specific sections (optional)
+                <input
+                  type="text"
+                  className="vc-input"
+                  value={sections}
+                  onChange={(e) => setSections(e.target.value)}
+                  placeholder="e.g., 4.1, 4.2"
+                />
+              </label>
+            </div>
+          </div>
+        </details>
+
+        <button
+          type="button"
+          className="vc-btn vc-btn-primary"
+          style={{ width: '100%', minHeight: 48, fontSize: '0.96rem' }}
+          disabled={!readyToCompile}
+          onClick={() => void startLiveCompile()}
+        >
+          <Sparkles size={18} />
+          {compiling ? 'Creating your study pack…' : 'Create Study Pack'}
+        </button>
+
+        {/* Quiet 3-item summary when idle (replaces giant tech pipeline box) */}
+        {!compiling && !compiledPkg && (
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+              gap: 8,
+              paddingTop: 4,
+              borderTop: '1px solid var(--vc-border)',
+            }}
+          >
+            {[
+              { icon: BookOpen, label: 'Simple notes' },
+              { icon: Headphones, label: 'Offline audio' },
+              { icon: ShieldCheck, label: 'Private & saved' },
+            ].map((item) => {
+              const Icon = item.icon
               return (
                 <div
-                  key={st.id}
+                  key={item.label}
                   style={{
                     display: 'flex',
                     alignItems: 'center',
-                    gap: 10,
-                    padding: '9px 12px',
-                    borderRadius: 12,
-                    border: `1.5px solid ${done ? 'var(--vc-emerald)' : active ? 'var(--vc-orange)' : 'var(--vc-border)'}`,
-                    background: done ? 'var(--vc-emerald-tint)' : active ? 'var(--vc-orange-tint)' : 'var(--vc-surface-soft)',
+                    justifyContent: 'center',
+                    gap: 6,
+                    fontSize: '0.78rem',
+                    fontWeight: 600,
+                    color: 'var(--vc-text-muted)',
+                    padding: '6px 4px',
                   }}
                 >
-                  <CheckCircle2
-                    size={17}
-                    color={done ? '#047857' : active ? '#C2410C' : '#64748B'}
-                  />
-                  <div style={{ flex: 1 }}>
-                    <div style={{ fontWeight: 700, fontSize: '0.86rem' }}>{st.label}</div>
-                    <div style={{ fontSize: '0.75rem', color: 'var(--vc-text-muted)' }}>{st.desc}</div>
-                  </div>
+                  <Icon size={15} color="#255399" aria-hidden="true" />
+                  <span>{item.label}</span>
                 </div>
               )
             })}
+          </div>
+        )}
+      </section>
 
-            {compiledPkg && compiledBlob && (
+      {/* Progress only appears while creating or after completion */}
+      {(compiling || (compiledPkg && compiledBlob)) && (
+        <section className="vc-panel" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {compiling && (
+            <>
+              <div style={{ fontWeight: 700, fontSize: '0.98rem' }}>Preparing your offline study pack…</div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {PROGRESS_STEPS.map((st, idx) => {
+                  const done = stepIndex > idx
+                  const active = stepIndex === idx
+                  return (
+                    <div
+                      key={st.id}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 10,
+                        padding: '8px 12px',
+                        borderRadius: 10,
+                        background: done ? 'var(--vc-emerald-tint)' : active ? 'var(--vc-orange-tint)' : 'transparent',
+                        color: done ? 'var(--vc-emerald)' : active ? 'var(--vc-orange)' : 'var(--vc-text-muted)',
+                        fontWeight: done || active ? 600 : 400,
+                        fontSize: '0.88rem',
+                      }}
+                    >
+                      <CheckCircle2 size={16} />
+                      <span>{st.label}</span>
+                    </div>
+                  )
+                })}
+              </div>
+            </>
+          )}
+
+          {compiledPkg && compiledBlob && (
+            <div
+              style={{
+                padding: 14,
+                borderRadius: 14,
+                background: 'var(--vc-emerald-tint)',
+                border: '1.5px solid var(--vc-emerald)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 12,
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                <div>
+                  <strong style={{ color: 'var(--vc-emerald)', fontSize: '1rem' }}>
+                    ✓ Study pack ready!
+                  </strong>
+                  <div style={{ fontSize: '0.82rem', color: 'var(--vc-text-secondary)' }}>
+                    {compiledPkg.manifest.chapter_title} •{' '}
+                    <span className="tabular-nums">
+                      {(compiledBlob.size / 1024).toFixed(0)} KB
+                      {Object.keys(compiledMedia).length > 0 ? ` • ${Object.keys(compiledMedia).length} audio clips` : ''}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Compact Before → After Summary Card */}
               <div
                 style={{
-                  marginTop: 6,
-                  padding: 14,
-                  borderRadius: 14,
-                  background: 'var(--vc-emerald-tint)',
-                  border: '1.5px solid var(--vc-emerald)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 10,
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                  gap: 8,
+                  padding: '10px 12px',
+                  borderRadius: 12,
+                  background: 'var(--vc-surface)',
+                  border: '1px solid rgba(4, 120, 87, 0.25)',
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
-                  <strong style={{ color: 'var(--vc-emerald)' }}>✓ Verified bundle ready</strong>
-                  <span className="vc-pill tabular-nums">
-                    {(compiledBlob.size / 1024).toFixed(1)} KB • {Object.keys(compiledMedia).length} MP3s
-                  </span>
+                <div>
+                  <div style={{ fontSize: '0.7rem', color: 'var(--vc-text-muted)', fontWeight: 600 }}>PDF → Pack</div>
+                  <div className="tabular-nums" style={{ fontSize: '0.86rem', fontWeight: 700 }}>
+                    {compiledPkg.validation_report.original_pdf_kb > 0
+                      ? `${Math.round(compiledPkg.validation_report.original_pdf_kb)} → ${Math.round(compiledBlob.size / 1024)} KB`
+                      : `${Math.round(compiledBlob.size / 1024)} KB`}
+                  </div>
                 </div>
+                <div>
+                  <div style={{ fontSize: '0.7rem', color: 'var(--vc-text-muted)', fontWeight: 600 }}>Reading Level</div>
+                  <div className="tabular-nums" style={{ fontSize: '0.86rem', fontWeight: 700 }}>
+                    {compiledPkg.validation_report.avg_words_per_sentence_simplified} vs{' '}
+                    {compiledPkg.validation_report.avg_words_per_sentence_exam_ready} w/s
+                  </div>
+                </div>
+                <div>
+                  <div style={{ fontSize: '0.7rem', color: 'var(--vc-text-muted)', fontWeight: 600 }}>Math Checked</div>
+                  <div className="tabular-nums" style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--vc-emerald)' }}>
+                    {compiledPkg.validation_report.sympy_pass_rate}%
+                  </div>
+                </div>
+              </div>
 
-                {Object.keys(responseHeaders).length > 0 && (
-                  <div style={{ fontSize: '0.75rem', color: 'var(--vc-text-secondary)', display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                {imported ? (
+                  <button type="button" className="vc-btn vc-btn-primary" style={{ flex: '1 1 180px' }} onClick={onOpenLesson}>
+                    Start Learning →
+                  </button>
+                ) : (
+                  <button type="button" className="vc-btn vc-btn-primary" style={{ flex: '1 1 180px' }} onClick={handleImport}>
+                    <FolderCheck size={16} />
+                    Add to My Library
+                  </button>
+                )}
+                <button type="button" className="vc-btn vc-btn-outline" onClick={handleDownload}>
+                  <Download size={16} />
+                  Save .zip to Share
+                </button>
+              </div>
+
+              {Object.keys(responseHeaders).length > 0 && (
+                <details className="vc-disclosure" style={{ background: 'var(--vc-surface)' }}>
+                  <summary>Quality &amp; Verification Details</summary>
+                  <div className="vc-disclosure-body" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
                     {responseHeaders['X-VidyaCompile-Subject'] && (
                       <span className="vc-pill vc-pill-navy">{responseHeaders['X-VidyaCompile-Subject']}</span>
                     )}
-                    {responseHeaders['X-VidyaCompile-Language'] && (
-                      <span className="vc-pill vc-pill-blue">lang: {responseHeaders['X-VidyaCompile-Language']}</span>
-                    )}
                     {responseHeaders['X-SymPy-Pass-Rate'] && (
-                      <span className="vc-pill vc-pill-emerald">SymPy: {responseHeaders['X-SymPy-Pass-Rate']}%</span>
+                      <span className="vc-pill vc-pill-emerald">Math verified: {responseHeaders['X-SymPy-Pass-Rate']}%</span>
                     )}
                     {responseHeaders['X-Term-Lock-Pass-Rate'] && (
-                      <span className="vc-pill vc-pill-blue">Term-Lock: {responseHeaders['X-Term-Lock-Pass-Rate']}%</span>
+                      <span className="vc-pill vc-pill-blue">Key terms locked: {responseHeaders['X-Term-Lock-Pass-Rate']}%</span>
                     )}
                     {responseHeaders['X-VidyaCompile-Retention'] && (
-                      <span className="vc-pill vc-pill-muted">{responseHeaders['X-VidyaCompile-Retention']}</span>
+                      <span className="vc-pill vc-pill-muted">Source PDF deleted</span>
                     )}
                   </div>
-                )}
-
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                  <button type="button" className="vc-btn vc-btn-navy vc-btn-sm" onClick={handleDownload}>
-                    <Download size={15} />
-                    Download bundle.zip
-                  </button>
-                  <button
-                    type="button"
-                    className={`vc-btn vc-btn-sm ${imported ? 'vc-btn-emerald' : 'vc-btn-primary'}`}
-                    onClick={handleImport}
-                    disabled={imported}
-                  >
-                    <FolderCheck size={15} />
-                    {imported ? 'Imported to Library' : 'Import into My Study Bundles'}
-                  </button>
-                  {imported && (
-                    <button type="button" className="vc-btn vc-btn-outline vc-btn-sm" onClick={onOpenLesson}>
-                      Open Player →
-                    </button>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div className="vc-panel" style={{ padding: 16 }}>
-            <div style={{ fontWeight: 700, fontSize: '0.94rem', marginBottom: 10 }}>
-              Included in Study Bundle
+                </details>
+              )}
             </div>
-            <div className="vc-two-col" style={{ gap: 8 }}>
-              {[
-                { icon: Layers, title: 'Dual-Mode Lessons', sub: 'Simplified + Exam-Ready Hindi' },
-                { icon: ShieldCheck, title: 'SymPy Verification', sub: 'Deterministic math checks' },
-                { icon: Cpu, title: 'Parametric SVGs', sub: 'Accurate FBDs + ARIA desc' },
-                { icon: Volume2, title: 'Real MP3 & Captions', sub: 'Zero runtime cloud cost' },
-              ].map((cap) => {
-                const Icon = cap.icon
-                return (
-                  <div
-                    key={cap.title}
-                    style={{
-                      padding: 10,
-                      borderRadius: 12,
-                      background: 'var(--vc-surface-soft)',
-                      border: '1px solid var(--vc-border)',
-                      display: 'flex',
-                      alignItems: 'flex-start',
-                      gap: 8,
-                    }}
-                  >
-                    <Icon size={17} color="#3D6DB5" style={{ flexShrink: 0, marginTop: 2 }} />
-                    <div>
-                      <div style={{ fontWeight: 700, fontSize: '0.82rem' }}>{cap.title}</div>
-                      <div style={{ fontSize: '0.73rem', color: 'var(--vc-text-muted)' }}>{cap.sub}</div>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          </div>
+          )}
         </section>
-      </div>
+      )}
+
+      {/* Quiet Teacher / Server Settings tucked at the bottom */}
+      <details className="vc-disclosure">
+        <summary>Teacher &amp; Server Settings</summary>
+        <div className="vc-disclosure-body">
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end' }}>
+            <label style={{ flex: '2 1 220px', display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.8rem', fontWeight: 600 }}>
+              Server URL
+              <input
+                type="url"
+                className="vc-input"
+                value={apiUrl}
+                onChange={(e) => setApiUrl(e.target.value)}
+                placeholder="http://127.0.0.1:8000"
+              />
+            </label>
+            <label style={{ flex: '1 1 160px', display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.8rem', fontWeight: 600 }}>
+              Access Token (optional)
+              <input
+                type="password"
+                className="vc-input"
+                value={apiToken}
+                onChange={(e) => setApiToken(e.target.value)}
+                placeholder="Leave blank"
+              />
+            </label>
+            <button
+              type="button"
+              className="vc-btn vc-btn-outline vc-btn-sm"
+              style={{ minHeight: 44 }}
+              onClick={() => void checkHealth(apiUrl)}
+            >
+              <RefreshCw size={15} />
+              Test
+            </button>
+          </div>
+          <p style={{ fontSize: '0.76rem', color: 'var(--vc-text-muted)' }}>
+            For teachers running a local pack builder: start <code>uvicorn compiler.api.main:app --port 8000</code> with a valid <code>.env</code> key. Uploaded files are deleted immediately after the pack is created.
+          </p>
+        </div>
+      </details>
     </div>
   )
 }

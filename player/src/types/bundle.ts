@@ -86,7 +86,17 @@ export interface DiagramStep {
 
 export interface DiagramWalkthrough {
   diagram_id: string
-  template_type: 'horizontal_block' | 'inclined_plane' | 'pulley' | 'force_vectors'
+  template_type:
+    | 'horizontal_block'
+    | 'inclined_plane'
+    | 'pulley'
+    | 'force_vectors'
+    | 'venn_diagram'
+    | 'coordinate_graph'
+    | 'bar_chart'
+    | 'line_chart'
+    | 'timeline'
+    | 'concept_flow'
   title_hi: string
   aria_description: string
   svg_markup: string

@@ -62,7 +62,7 @@ export function GlossaryDrawer({
           <div>
             <span className="vc-pill vc-pill-blue" style={{ marginBottom: 8 }}>
               <BookMarked size={13} />
-              Key Physics Term
+              Key Exam Term
             </span>
             <h2 id="glossary-drawer-title" style={{ fontSize: '1.5rem', fontWeight: 700 }}>
               {term.term_en}
